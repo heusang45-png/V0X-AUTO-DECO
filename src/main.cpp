@@ -2,16 +2,15 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/utils/cocos.hpp>
-#include <vector>
 #include <string>
 
 using namespace geode::prelude;
 
 enum class DecoStyle {
-    VoidBlackhole = 0,
-    CosmicNeon = 1,
-    AnathemaDark = 2,
-    CleanModern = 3
+    FlatBlue = 0,
+    FlatViolet = 1,
+    FlatRose = 2,
+    FlatDark = 3
 };
 
 static void setChannelColor(LevelEditorLayer* editorLayer, int channelID, ccColor3B color, bool blending) {
@@ -23,99 +22,68 @@ static void setChannelColor(LevelEditorLayer* editorLayer, int channelID, ccColo
     }
 }
 
-static std::string makeObj(int id, float x, float y, float rot, float scale, int zLayer, int zOrder, int col1, int col2 = 0) {
-    std::string s = fmt::format(
-        "1,{},2,{:.2f},3,{:.2f},6,{:.1f},20,1,21,{},24,{},25,{},32,{:.3f},57,99",
-        id, x, y, rot, col1, zLayer, zOrder, scale
+static std::string makeFlatBlock(float x, float y, float rot, float scale, int colChannel) {
+    // 211 = blok polos solid tanpa garis tepi & tanpa hitbox
+    // Skala 1.03x biar blok bersebelahan nyatu rapi tanpa celah garis putih
+    // zLayer 3 (B1) zOrder 10 = di depan blok layout default, tapi di belakang player/portal/orb
+    return fmt::format(
+        "1,211,2,{:.2f},3,{:.2f},6,{:.1f},20,1,21,{},24,3,25,10,32,{:.3f},57,99;",
+        x, y, rot, colChannel, scale * 1.03f
     );
-    if (col2 > 0) {
-        s += fmt::format(",22,{}", col2);
-    }
-    s += ";";
-    return s;
 }
 
-static std::string buildAutoDecoString(CCArray* selectedObjs, DecoStyle style, LevelEditorLayer* editorLayer, bool applyColors) {
+static std::string buildAutoDecoString(CCArray* selectedObjs, DecoStyle style, LevelEditorLayer* editorLayer, bool applyColors, int& solidCount) {
+    solidCount = 0;
+
     if (applyColors && editorLayer) {
+        ccColor3B bg = {74, 154, 184};
+        ccColor3B block = {26, 108, 194};
+        ccColor3B ground = {22, 68, 165};
+
         switch (style) {
-            case DecoStyle::VoidBlackhole:
-                setChannelColor(editorLayer, 1, {140, 45, 255}, true);
-                setChannelColor(editorLayer, 2, {205, 130, 255}, false);
-                setChannelColor(editorLayer, 3, {45, 10, 90}, false);
+            case DecoStyle::FlatBlue:
+                bg = {74, 154, 184};     // Biru langit lembut (BG)
+                block = {26, 108, 194};  // Biru flat solid (Blok & Obj)
+                ground = {22, 68, 165};  // Biru tua solid (Ground & Line)
                 break;
-            case DecoStyle::CosmicNeon:
-                setChannelColor(editorLayer, 1, {0, 235, 255}, true);
-                setChannelColor(editorLayer, 2, {175, 60, 255}, true);
-                setChannelColor(editorLayer, 3, {235, 245, 255}, false);
+            case DecoStyle::FlatViolet:
+                bg = {118, 92, 168};
+                block = {78, 52, 138};
+                ground = {52, 30, 98};
                 break;
-            case DecoStyle::AnathemaDark:
-                setChannelColor(editorLayer, 1, {185, 25, 55}, true);
-                setChannelColor(editorLayer, 2, {110, 15, 35}, false);
-                setChannelColor(editorLayer, 3, {40, 8, 16}, false);
+            case DecoStyle::FlatRose:
+                bg = {186, 104, 128};
+                block = {148, 58, 86};
+                ground = {106, 36, 58};
                 break;
-            case DecoStyle::CleanModern:
-                setChannelColor(editorLayer, 1, {210, 230, 255}, true);
-                setChannelColor(editorLayer, 2, {120, 185, 255}, false);
-                setChannelColor(editorLayer, 3, {30, 34, 42}, false);
+            case DecoStyle::FlatDark:
+                bg = {46, 52, 64};
+                block = {28, 32, 42};
+                ground = {18, 21, 28};
                 break;
         }
+
+        setChannelColor(editorLayer, 1, block, false);     // Col 1: Blok flat
+        setChannelColor(editorLayer, 1000, bg, false);     // BG
+        setChannelColor(editorLayer, 1001, ground, false); // Ground 1
+        setChannelColor(editorLayer, 1002, ground, false); // Garis Ground
+        setChannelColor(editorLayer, 1004, block, false);  // Outline / Obj default
+        setChannelColor(editorLayer, 1009, ground, false); // Ground 2
     }
 
     std::string result;
     for (auto* obj : CCArrayExt<GameObject*>(selectedObjs)) {
         if (!obj) continue;
+        // Lewati Start Pos, spike, portal, orb, pad, trigger, dan deco yang sudah ada
         if (obj->m_objectID == 31) continue;
+        if (obj->m_objectType != GameObjectType::Solid) continue;
 
         CCPoint pos = obj->getPosition();
         float s = obj->getScale();
         float r = obj->getRotation();
-        float offset = 14.5f * s;
 
-        switch (style) {
-            case DecoStyle::VoidBlackhole: {
-                result += makeObj(211, pos.x, pos.y, r, s, 1, 1, 1010);
-                result += makeObj(503, pos.x, pos.y, r, s * 1.40f, -1, -2, 1010);
-                result += makeObj(504, pos.x, pos.y + (6.0f * s), r, s * 0.95f, 3, 4, 1);
-                result += makeObj(504, pos.x, pos.y - (6.0f * s), r + 180.f, s * 0.95f, 3, 4, 1);
-                result += makeObj(917, pos.x, pos.y + offset, r, s, 5, 7, 2);
-                result += makeObj(917, pos.x, pos.y - offset, r, s, 5, 7, 2);
-                result += makeObj(917, pos.x - offset, pos.y, r + 90.f, s, 5, 7, 2);
-                result += makeObj(917, pos.x + offset, pos.y, r + 90.f, s, 5, 7, 2);
-                break;
-            }
-            case DecoStyle::CosmicNeon: {
-                result += makeObj(211, pos.x, pos.y, r, s, 1, 1, 1010);
-                result += makeObj(504, pos.x, pos.y + (5.0f * s), r, s, 3, 3, 1);
-                result += makeObj(504, pos.x, pos.y - (5.0f * s), r + 180.f, s, 3, 3, 2);
-                result += makeObj(505, pos.x - (7.f * s), pos.y + (7.f * s), r, s * 0.6f, 5, 5, 1);
-                result += makeObj(505, pos.x + (7.f * s), pos.y - (7.f * s), r + 180.f, s * 0.6f, 5, 5, 2);
-                result += makeObj(917, pos.x, pos.y + offset, r, s, 5, 8, 1004);
-                result += makeObj(917, pos.x, pos.y - offset, r, s, 5, 8, 1004);
-                result += makeObj(917, pos.x - offset, pos.y, r + 90.f, s, 5, 8, 1004);
-                result += makeObj(917, pos.x + offset, pos.y, r + 90.f, s, 5, 8, 1004);
-                break;
-            }
-            case DecoStyle::AnathemaDark: {
-                result += makeObj(211, pos.x, pos.y, r, s, 1, 1, 1010);
-                result += makeObj(503, pos.x, pos.y, r, s * 1.65f, -1, -3, 1010);
-                result += makeObj(503, pos.x, pos.y, r, s * 0.75f, 3, 2, 1);
-                result += makeObj(917, pos.x, pos.y + offset, r, s, 5, 6, 2);
-                result += makeObj(917, pos.x, pos.y - offset, r, s, 5, 6, 2);
-                result += makeObj(917, pos.x - offset, pos.y, r + 90.f, s, 5, 6, 2);
-                result += makeObj(917, pos.x + offset, pos.y, r + 90.f, s, 5, 6, 2);
-                break;
-            }
-            case DecoStyle::CleanModern: {
-                result += makeObj(211, pos.x, pos.y, r, s, 1, 1, 3);
-                result += makeObj(503, pos.x, pos.y, r, s * 1.15f, -1, -1, 1);
-                result += makeObj(917, pos.x, pos.y + offset, r, s, 5, 7, 1004);
-                result += makeObj(917, pos.x, pos.y - offset, r, s, 5, 7, 1004);
-                result += makeObj(917, pos.x - offset, pos.y, r + 90.f, s, 5, 7, 1004);
-                result += makeObj(917, pos.x + offset, pos.y, r + 90.f, s, 5, 7, 1004);
-                result += makeObj(917, pos.x, pos.y, r, s * 0.55f, 5, 8, 2);
-                break;
-            }
-        }
+        result += makeFlatBlock(pos.x, pos.y, r, s, 1);
+        ++solidCount;
     }
     return result;
 }
@@ -123,7 +91,7 @@ static std::string buildAutoDecoString(CCArray* selectedObjs, DecoStyle style, L
 class AutoDecoPopup : public geode::Popup {
 protected:
     EditorUI* m_editorUI = nullptr;
-    DecoStyle m_style = DecoStyle::VoidBlackhole;
+    DecoStyle m_style = DecoStyle::FlatBlue;
     bool m_autoColor = true;
     CCLabelBMFont* m_statusLabel = nullptr;
     CCLabelBMFont* m_colorBtnLabel = nullptr;
@@ -131,12 +99,12 @@ protected:
     bool init(EditorUI* editorUI) {
         if (!Popup::init(380.f, 235.f)) return false;
         m_editorUI = editorUI;
-        this->setTitle("Vox Auto Deco (Free)");
+        this->setTitle("Vox Auto Deco v2 (Flat)");
 
         auto winSize = m_mainLayer->getContentSize();
 
-        m_statusLabel = CCLabelBMFont::create("Style: Void / Blackhole", "goldFont.fnt");
-        m_statusLabel->setScale(0.65f);
+        m_statusLabel = CCLabelBMFont::create("Style: Flat Blue (Polos + Bersih)", "goldFont.fnt");
+        m_statusLabel->setScale(0.62f);
         m_statusLabel->setPosition({winSize.width / 2.f, winSize.height - 52.f});
         m_mainLayer->addChild(m_statusLabel);
 
@@ -144,7 +112,7 @@ protected:
         styleMenu->setPosition({winSize.width / 2.f, winSize.height / 2.f + 12.f});
         m_mainLayer->addChild(styleMenu);
 
-        const char* names[4] = {"Void", "Cosmic", "Anathema", "Modern"};
+        const char* names[4] = {"Blue", "Violet", "Rose", "Dark"};
         float startX = -126.f;
         for (int i = 0; i < 4; ++i) {
             auto spr = ButtonSprite::create(names[i]);
@@ -155,16 +123,16 @@ protected:
             styleMenu->addChild(btn);
         }
 
-        auto colSpr = ButtonSprite::create("Auto Warna: ON");
-        colSpr->setScale(0.65f);
+        auto colSpr = ButtonSprite::create("Auto BG/Warna: ON");
+        colSpr->setScale(0.62f);
         m_colorBtnLabel = colSpr->m_label;
         auto colBtn = CCMenuItemSpriteExtra::create(colSpr, this, menu_selector(AutoDecoPopup::onToggleColor));
         colBtn->setPosition({0.f, -26.f});
         styleMenu->addChild(colBtn);
 
-        auto info = CCLabelBMFont::create("Layer 1 | Group 99 | Zero Hitbox | Support Undo", "chatFont.fnt");
-        info->setScale(0.65f);
-        info->setColor({200, 200, 220});
+        auto info = CCLabelBMFont::create("Flat Lineless | Blok Solid Saja | Layer 1 | Group 99", "chatFont.fnt");
+        info->setScale(0.62f);
+        info->setColor({210, 230, 255});
         info->setPosition({winSize.width / 2.f, 54.f});
         m_mainLayer->addChild(info);
 
@@ -184,10 +152,10 @@ protected:
         int tag = sender->getTag();
         m_style = static_cast<DecoStyle>(tag);
         const char* labels[4] = {
-            "Style: Void / Blackhole (Dark + Violet)",
-            "Style: Cosmic Neon (Cyan + Purple)",
-            "Style: Anathema Dark (3D Shadow + Crimson)",
-            "Style: Clean Modern (Minimalist Sleek)"
+            "Style: Flat Blue (Polos + Bersih)",
+            "Style: Flat Violet (Ungu Minimalis)",
+            "Style: Flat Rose (Pink Kalem Flat)",
+            "Style: Flat Dark (Abu Gelap Bersih)"
         };
         if (m_statusLabel && tag >= 0 && tag < 4) {
             m_statusLabel->setString(labels[tag]);
@@ -197,7 +165,7 @@ protected:
     void onToggleColor(CCObject*) {
         m_autoColor = !m_autoColor;
         if (m_colorBtnLabel) {
-            m_colorBtnLabel->setString(m_autoColor ? "Auto Warna: ON" : "Auto Warna: OFF");
+            m_colorBtnLabel->setString(m_autoColor ? "Auto BG/Warna: ON" : "Auto BG/Warna: OFF");
         }
     }
 
@@ -210,16 +178,23 @@ protected:
             return;
         }
 
-        unsigned int count = selected->count();
-        std::string decoStr = buildAutoDecoString(selected, m_style, m_editorUI->m_editorLayer, m_autoColor);
+        int solidCount = 0;
+        std::string decoStr = buildAutoDecoString(selected, m_style, m_editorUI->m_editorLayer, m_autoColor, solidCount);
 
         if (!decoStr.empty()) {
             m_editorUI->deselectAll();
             m_editorUI->pasteObjects(decoStr, false, false);
             Notification::create(
-                fmt::format("Berhasil dekorasi {} blok!", count),
+                fmt::format("Berhasil! {} blok flat dibuat (Play test bentar kalau warna belum ganti)", solidCount),
                 NotificationIcon::Success
             )->show();
+        } else if (m_autoColor) {
+            Notification::create(
+                "Warna BG & Ground diupdate! (Tidak ada blok solid terpilih)",
+                NotificationIcon::Info
+            )->show();
+        } else {
+            FLAlertLayer::create("Auto Deco", "Yang dipilih bukan blok solid (spike/portal dilewati biar rapi).", "OK")->show();
         }
         this->onClose(nullptr);
     }
