@@ -12,6 +12,9 @@
 
 using namespace geode::prelude;
 
+static constexpr float kDegToRad = 0.0174532925f;
+static constexpr float kRadToDeg = 57.2957795f;
+
 enum class DecoPattern : int {
     Lineless = 0,
     BevelCap = 1,
@@ -28,9 +31,9 @@ struct DecoTheme {
     ccColor3B ground1;
     ccColor3B ground2;
     ccColor3B line;
-    ccColor3B block;   // Col 1: Base block
+    ccColor3B block;   // Col 1: Base block / fill
     ccColor3B inner;   // Col 2: Inner panel / secondary tone
-    ccColor3B trim;    // Col 3: Outer border / top cap
+    ccColor3B trim;    // Col 3: Outer border / top cap / bevel
     ccColor3B accent;  // Col 4: Highlight / bright accent
     ccColor3B shadow;  // Col 5: Drop shadow / deep edge
 };
@@ -91,58 +94,344 @@ static void setChannelColor(LevelEditorLayer* editorLayer, int channelID, ccColo
     }
 }
 
-static std::string makeRectLocal(
-    float cx, float cy, float rotDeg, float s,
-    float x0, float x1, float y0, float y1,
-    int zLayer, int zOrder, int colChannel
-) {
-    float w = (x1 - x0) * s;
-    float h = (y1 - y0) * s;
-    if (w <= 0.2f || h <= 0.2f) return "";
+struct ObjTransform {
+    float cx;
+    float cy;
+    float rotDeg;
+    bool flipX;
+    bool flipY;
+};
 
-    float lx = (x0 + x1) * 0.5f * s;
-    float ly = (y0 + y1) * 0.5f * s;
-
-    float rad = rotDeg * 0.0174532925f;
+static CCPoint localToWorld(const ObjTransform& tr, float lx, float ly, float worldOffX = 0.f, float worldOffY = 0.f) {
+    float fx = tr.flipX ? -lx : lx;
+    float fy = tr.flipY ? -ly : ly;
+    float rad = tr.rotDeg * kDegToRad;
     float c = std::cos(rad);
     float sn = std::sin(rad);
+    return {
+        tr.cx + fx * c + fy * sn + worldOffX,
+        tr.cy - fx * sn + fy * c + worldOffY
+    };
+}
 
-    // Rotasi GD searah jarum jam: +X -> (cos, -sin), +Y -> (sin, cos)
-    float wx = cx + lx * c + ly * sn;
-    float wy = cy - lx * sn + ly * c;
-
+static std::string makeOrientedRect(
+    const ObjTransform& tr, float lx, float ly, float w, float h, float localRotDeg,
+    int zLayer, int zOrder, int colChannel, float worldOffX = 0.f, float worldOffY = 0.f
+) {
+    if (w <= 0.25f || h <= 0.25f) return "";
+    CCPoint wp = localToWorld(tr, lx, ly, worldOffX, worldOffY);
+    float r = (tr.flipX != tr.flipY) ? -localRotDeg : localRotDeg;
     return fmt::format(
-        "1,211,2,{:.2f},3,{:.2f},6,{:.1f},20,1,21,{},24,{},25,{},128,{:.3f},129,{:.3f},57,99;",
-        wx, wy, rotDeg, colChannel, zLayer, zOrder, w / 30.f, h / 30.f
+        "1,211,2,{:.2f},3,{:.2f},6,{:.2f},20,1,21,{},24,{},25,{},128,{:.3f},129,{:.3f},57,99;",
+        wp.x, wp.y, tr.rotDeg + r, colChannel, zLayer, zOrder, w / 30.f, h / 30.f
     );
 }
 
+static std::string makeRectLocal(
+    float cx, float cy, float rotDeg, float sx, float sy,
+    float x0, float x1, float y0, float y1,
+    int zLayer, int zOrder, int colChannel,
+    float worldOffX = 0.f, float worldOffY = 0.f
+) {
+    float w = (x1 - x0) * sx;
+    float h = (y1 - y0) * sy;
+    if (w <= 0.2f || h <= 0.2f) return "";
+
+    ObjTransform tr{cx, cy, rotDeg, false, false};
+    float lx = (x0 + x1) * 0.5f * sx;
+    float ly = (y0 + y1) * 0.5f * sy;
+    return makeOrientedRect(tr, lx, ly, w, h, 0.f, zLayer, zOrder, colChannel, worldOffX, worldOffY);
+}
+
 static std::string makeDiamondLocal(
-    float cx, float cy, float rotDeg, float s,
+    float cx, float cy, float rotDeg, float sx, float sy,
     float lx, float ly, float size,
     int zLayer, int zOrder, int colChannel
 ) {
-    float d = size * s;
-    if (d <= 0.2f) return "";
+    float d = size * std::min(sx, sy);
+    ObjTransform tr{cx, cy, rotDeg, false, false};
+    return makeOrientedRect(tr, lx * sx, ly * sy, d, d, 45.f, zLayer, zOrder, colChannel);
+}
 
-    float rad = rotDeg * 0.0174532925f;
-    float c = std::cos(rad);
-    float sn = std::sin(rad);
-    float wx = cx + (lx * s) * c + (ly * s) * sn;
-    float wy = cy - (lx * s) * sn + (ly * s) * c;
-    float sc = d / 30.f;
+static bool isSawObject(GameObject* obj) {
+    if (!obj) return false;
+    int id = obj->m_objectID;
+    if (id == 88 || id == 89 || id == 98) return true;
+    if (obj->m_objectType == GameObjectType::AnimatedHazard) return true;
+    if (obj->m_objectRadius > 0.f) return true;
+    return false;
+}
 
-    return fmt::format(
-        "1,211,2,{:.2f},3,{:.2f},6,{:.1f},20,1,21,{},24,{},25,{},128,{:.3f},129,{:.3f},57,99;",
-        wx, wy, rotDeg + 45.f, colChannel, zLayer, zOrder, sc, sc
-    );
+static void appendSpikeDeco(
+    std::string& out, const ObjTransform& tr, float rawW, float rawH,
+    DecoPattern pattern, bool drawShadow
+) {
+    float w = rawW + 0.8f;
+    float h = rawH + 0.8f;
+    float hw = w * 0.5f;
+    float hh = h * 0.5f;
+
+    int strips = std::clamp(static_cast<int>(std::ceil(h / 1.9f)), 10, 20);
+    float dy = h / static_cast<float>(strips);
+
+    if (drawShadow) {
+        int sStrips = std::clamp(strips / 2, 5, 9);
+        float sdy = h / static_cast<float>(sStrips);
+        for (int i = 0; i < sStrips - 1; ++i) {
+            float y0 = -hh + i * sdy;
+            float y1 = y0 + sdy;
+            float tTop = (hh - y1) / h;
+            float shw = hw * tTop;
+            out += makeOrientedRect(tr, 0.f, (y0 + y1) * 0.5f, shw * 2.f + 0.1f, sdy + 0.35f, 0.f, 1, 5, 5, 4.0f, -4.5f);
+        }
+    }
+
+    // Fill horizontal strips strictly inside triangle
+    for (int i = 0; i < strips - 1; ++i) {
+        float y0 = -hh + i * dy;
+        float y1 = y0 + dy;
+        float tTop = (hh - y1) / h;
+        float shw = hw * tTop;
+        int col = 1;
+        if (pattern == DecoPattern::Stripe && (i % 3 == 1)) col = 2;
+        out += makeOrientedRect(tr, 0.f, (y0 + y1) * 0.5f, shw * 2.f + 0.15f, dy + 0.3f, 0.f, 3, 24, col);
+    }
+
+    // Inner recessed triangle layer for Layer3D / Tech
+    if (pattern == DecoPattern::Layer3D || pattern == DecoPattern::Tech) {
+        int inStrips = 8;
+        float ih = h * 0.62f;
+        float iw = w * 0.58f;
+        float iyBase = -hh + h * 0.1f;
+        float idy = ih / static_cast<float>(inStrips);
+        for (int i = 0; i < inStrips - 1; ++i) {
+            float y0 = iyBase + i * idy;
+            float y1 = y0 + idy;
+            float tTop = (iyBase + ih - y1) / ih;
+            float shw = (iw * 0.5f) * tTop;
+            out += makeOrientedRect(tr, 0.f, (y0 + y1) * 0.5f, shw * 2.f + 0.1f, idy + 0.3f, 0.f, 3, 25, 2);
+        }
+    }
+
+    // Smooth diagonal edge beams covering staircase edges cleanly
+    float edgeLen = std::sqrt(hw * hw + h * h);
+    float ux = hw / edgeLen;
+    float uy = h / edgeLen;
+    float nx = h / edgeLen;
+    float ny = -hw / edgeLen;
+    float stepErr = (hw / static_cast<float>(strips)) * nx;
+
+    bool isLineless = (pattern == DecoPattern::Lineless);
+    float beamT = isLineless ? std::max(1.35f, stepErr * 1.45f) : std::max(2.0f, stepErr * 1.9f);
+    float sBot = beamT * 0.2f;
+    float sTop = beamT * 0.55f;
+    float useLen = std::max(0.5f, edgeLen - sBot - sTop);
+    float tMid = (sBot + (edgeLen - sTop)) * 0.5f;
+
+    float lcx = -hw + ux * tMid + nx * (beamT * 0.5f);
+    float lcy = -hh + uy * tMid + ny * (beamT * 0.5f);
+    float edgeDeg = std::atan2(hw, h) * kRadToDeg;
+
+    int leftCol = isLineless ? 1 : ((pattern == DecoPattern::BevelCap || pattern == DecoPattern::Shadow) ? 4 : 3);
+    int rightCol = isLineless ? 1 : 3;
+
+    out += makeOrientedRect(tr, lcx, lcy, beamT, useLen, edgeDeg, 3, 26, leftCol);
+    out += makeOrientedRect(tr, -lcx, lcy, beamT, useLen, -edgeDeg, 3, 26, rightCol);
+
+    // Tiny sharp apex tip
+    out += makeOrientedRect(tr, 0.f, hh - 1.15f, std::min(1.25f, beamT * 0.7f), 2.3f, 0.f, 3, 27, leftCol);
+
+    // Bottom edge trim & pattern details
+    if (!isLineless) {
+        int baseCol = (pattern == DecoPattern::BevelCap) ? 5 : 3;
+        out += makeOrientedRect(tr, 0.f, -hh + 0.9f, w, 1.8f, 0.f, 3, 26, baseCol);
+    }
+    if (pattern == DecoPattern::Tech) {
+        float dSz = std::min(hw, hh) * 0.34f;
+        out += makeOrientedRect(tr, 0.f, -hh * 0.42f, dSz, dSz, 45.f, 3, 27, 3);
+        out += makeOrientedRect(tr, 0.f, -hh * 0.42f, dSz * 0.5f, dSz * 0.5f, 45.f, 3, 28, 4);
+    } else if (pattern == DecoPattern::Layer3D) {
+        out += makeOrientedRect(tr, 0.f, -hh * 0.16f, 1.4f, h * 0.42f, 0.f, 3, 27, 3);
+    } else if (pattern == DecoPattern::Stripe) {
+        out += makeOrientedRect(tr, 0.f, -hh + 3.4f, w * 0.72f, 1.3f, 0.f, 3, 27, 4);
+    }
+}
+
+static void appendSlopeDeco(
+    std::string& out, const ObjTransform& tr, float rawW, float rawH,
+    DecoPattern pattern, bool drawShadow
+) {
+    // GD default slope (unflipped, rot 0): right-angle bottom-right, rising (-hw,-hh) -> (+hw,+hh)
+    float w = rawW + 0.7f;
+    float h = rawH + 0.7f;
+    float hw = w * 0.5f;
+    float hh = h * 0.5f;
+
+    int strips = std::clamp(static_cast<int>(std::ceil(h / 2.2f)), 10, 18);
+    float dy = h / static_cast<float>(strips);
+
+    if (drawShadow) {
+        int sStrips = std::clamp(strips / 2, 5, 8);
+        float sdy = h / static_cast<float>(sStrips);
+        for (int i = 0; i < sStrips - 1; ++i) {
+            float y0 = -hh + i * sdy;
+            float y1 = y0 + sdy;
+            float xHyp = -hw + w * ((y1 + hh) / h);
+            float sw = hw - xHyp;
+            out += makeOrientedRect(tr, (xHyp + hw) * 0.5f, (y0 + y1) * 0.5f, sw + 0.2f, sdy + 0.35f, 0.f, 1, 5, 5, 4.0f, -4.5f);
+        }
+    }
+
+    for (int i = 0; i < strips - 1; ++i) {
+        float y0 = -hh + i * dy;
+        float y1 = y0 + dy;
+        float xHyp = -hw + w * ((y1 + hh) / h);
+        float sw = hw - xHyp;
+        int col = 1;
+        if (pattern == DecoPattern::Stripe && (i % 3 == 1)) col = 2;
+        out += makeOrientedRect(tr, (xHyp + hw) * 0.5f, (y0 + y1) * 0.5f, sw + 0.25f, dy + 0.3f, 0.f, 3, 20, col);
+    }
+
+    // Inner shade panel for Layer3D / Tech
+    if (pattern == DecoPattern::Layer3D || pattern == DecoPattern::Tech) {
+        int inStrips = 8;
+        float pad = 4.2f;
+        float iw = std::max(4.f, w - pad * 2.2f);
+        float ih = std::max(4.f, h - pad * 2.2f);
+        float idy = ih / static_cast<float>(inStrips);
+        float xRight = hw - pad;
+        float yBot = -hh + pad;
+        for (int i = 0; i < inStrips - 1; ++i) {
+            float y0 = yBot + i * idy;
+            float y1 = y0 + idy;
+            float xHyp = (xRight - iw) + iw * ((y1 - yBot) / ih);
+            float sw = xRight - xHyp;
+            out += makeOrientedRect(tr, (xHyp + xRight) * 0.5f, (y0 + y1) * 0.5f, sw + 0.15f, idy + 0.3f, 0.f, 3, 21, 2);
+        }
+    }
+
+    // Smooth diagonal hypotenuse beam
+    float hypLen = std::sqrt(w * w + h * h);
+    float ux = w / hypLen;
+    float uy = h / hypLen;
+    float nx = h / hypLen;
+    float ny = -w / hypLen;
+    float stepErr = (w / static_cast<float>(strips)) * nx;
+
+    bool isLineless = (pattern == DecoPattern::Lineless);
+    float beamT = isLineless ? std::max(1.8f, stepErr * 1.4f) : std::max(3.8f, stepErr * 1.85f);
+    float sStart = std::min(hypLen * 0.18f, beamT * 0.45f * (w / std::max(1.f, h)));
+    float sEnd = std::min(hypLen * 0.18f, beamT * 0.45f * (h / std::max(1.f, w)));
+    float useLen = std::max(1.f, hypLen - sStart - sEnd);
+    float tMid = (sStart + (hypLen - sEnd)) * 0.5f;
+
+    float bcx = -hw + ux * tMid + nx * (beamT * 0.5f);
+    float bcy = -hh + uy * tMid + ny * (beamT * 0.5f);
+    float hypDeg = -std::atan2(h, w) * kRadToDeg;
+
+    out += makeOrientedRect(tr, bcx, bcy, useLen, beamT, hypDeg, 3, 22, isLineless ? 1 : 3);
+
+    if (!isLineless) {
+        // Crisp highlight lip along outer slope edge
+        float hiT = 1.6f;
+        float hcx = -hw + ux * tMid + nx * (hiT * 0.5f);
+        float hcy = -hh + uy * tMid + ny * (hiT * 0.5f);
+        out += makeOrientedRect(tr, hcx, hcy, useLen, hiT, hypDeg, 3, 23, 4);
+
+        // Bottom & right perimeter bars
+        int botCol = (pattern == DecoPattern::BevelCap) ? 5 : 3;
+        int sideCol = (pattern == DecoPattern::BevelCap) ? 2 : 3;
+        out += makeOrientedRect(tr, 0.f, -hh + 1.1f, w, 2.2f, 0.f, 3, 22, botCol);
+        out += makeOrientedRect(tr, hw - 1.1f, 0.f, 2.2f, h, 0.f, 3, 22, sideCol);
+
+        if (pattern == DecoPattern::Tech) {
+            float dSz = std::min(hw, hh) * 0.4f;
+            out += makeOrientedRect(tr, hw * 0.36f, -hh * 0.36f, dSz, dSz, 45.f, 3, 24, 3);
+            out += makeOrientedRect(tr, hw * 0.36f, -hh * 0.36f, dSz * 0.5f, dSz * 0.5f, 45.f, 3, 25, 4);
+        } else if (pattern == DecoPattern::Stripe) {
+            out += makeOrientedRect(tr, hw * 0.46f, -hh + 4.4f, 3.2f, 3.2f, 0.f, 3, 24, 4);
+        }
+    }
+}
+
+static void appendSawDeco(
+    std::string& out, const ObjTransform& tr, float radius,
+    DecoPattern pattern, bool drawShadow
+) {
+    float r = std::max(8.f, radius * 1.03f);
+    float outerSq = r * 1.4142f; // Corner radius = r
+
+    if (drawShadow) {
+        for (int i = 0; i < 3; ++i) {
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 1, 5, 5, 4.0f, -4.5f);
+        }
+    }
+
+    switch (pattern) {
+        case DecoPattern::Lineless: {
+            // 12-tooth clean flat sawblade
+            for (int i = 0; i < 3; ++i) {
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 3, 24, 1);
+            }
+            break;
+        }
+        case DecoPattern::BevelCap: {
+            for (int i = 0; i < 3; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 3, 24, 3);
+            for (int i = 0; i < 3; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.84f, outerSq * 0.84f, i * 30.f, 3, 25, 1);
+            for (int i = 0; i < 2; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.50f, outerSq * 0.50f, i * 45.f, 3, 26, 2);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.24f, outerSq * 0.24f, 45.f, 3, 27, 4);
+            break;
+        }
+        case DecoPattern::Layer3D: {
+            for (int i = 0; i < 4; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 22.5f, 3, 24, 3);
+            for (int i = 0; i < 4; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.82f, outerSq * 0.82f, i * 22.5f, 3, 25, 1);
+            for (int i = 0; i < 2; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.56f, outerSq * 0.56f, i * 45.f, 3, 26, 2);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.30f, outerSq * 0.30f, 45.f, 3, 27, 3);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.16f, outerSq * 0.16f, 0.f, 3, 28, 4);
+            break;
+        }
+        case DecoPattern::Stripe: {
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, 0.f, 3, 24, 1);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, 45.f, 3, 24, 2);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.72f, outerSq * 0.72f, 22.5f, 3, 25, 3);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.56f, outerSq * 0.56f, 22.5f, 3, 26, 1);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.24f, outerSq * 0.24f, 0.f, 3, 27, 4);
+            break;
+        }
+        case DecoPattern::Tech: {
+            // Sharp 8-tooth geometric saw
+            for (int i = 0; i < 2; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 45.f, 3, 24, 3);
+            for (int i = 0; i < 2; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.78f, outerSq * 0.78f, 22.5f + i * 45.f, 3, 25, 1);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.46f, outerSq * 0.46f, 0.f, 3, 26, 2);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.30f, outerSq * 0.30f, 45.f, 3, 27, 3);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.16f, outerSq * 0.16f, 45.f, 3, 28, 4);
+            break;
+        }
+        case DecoPattern::Shadow: {
+            for (int i = 0; i < 3; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 3, 24, 1);
+            for (int i = 0; i < 2; ++i)
+                out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.42f, outerSq * 0.42f, i * 45.f, 3, 26, 3);
+            out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.22f, outerSq * 0.22f, 45.f, 3, 27, 4);
+            break;
+        }
+    }
 }
 
 struct SolidInfo {
     float x;
     float y;
     float rot;
-    float scale;
+    float sx;
+    float sy;
 };
 
 struct CellKey {
@@ -157,11 +446,19 @@ struct CellKeyHash {
     }
 };
 
+struct DecoCounts {
+    int blocks = 0;
+    int spikes = 0;
+    int saws = 0;
+    int slopes = 0;
+};
+
 static std::string buildAutoDecoString(
     CCArray* selectedObjs, DecoPattern pattern, int themeIdx,
-    LevelEditorLayer* editorLayer, bool applyColors, bool addShadow, int& solidCount
+    LevelEditorLayer* editorLayer, bool applyColors, bool addShadow, bool hideOri,
+    DecoCounts& counts
 ) {
-    solidCount = 0;
+    counts = {};
     const auto& theme = kThemes[std::clamp(themeIdx, 0, static_cast<int>(kThemes.size()) - 1)];
 
     if (applyColors && editorLayer) {
@@ -184,39 +481,53 @@ static std::string buildAutoDecoString(
 
     std::vector<SolidInfo> solids;
     std::unordered_map<CellKey, std::vector<size_t>, CellKeyHash> grid;
+    std::vector<GameObject*> spikes;
+    std::vector<GameObject*> saws;
+    std::vector<GameObject*> slopes;
 
     for (auto* obj : CCArrayExt<GameObject*>(selectedObjs)) {
         if (!obj) continue;
-        if (obj->m_objectID == 31) continue;
-        if (obj->m_objectType != GameObjectType::Solid) continue;
+        if (obj->m_objectID == 31) continue; // Start Pos
 
-        CCPoint pos = obj->getPosition();
-        float s = std::max(0.15f, obj->getScale());
-        float r = obj->getRotation();
+        if (obj->m_objectType == GameObjectType::Solid) {
+            CCPoint pos = obj->getPosition();
+            float sx = std::max(0.15f, std::abs(obj->getScaleX()));
+            float sy = std::max(0.15f, std::abs(obj->getScaleY()));
+            float r = obj->getRotation();
 
-        size_t idx = solids.size();
-        solids.push_back({pos.x, pos.y, r, s});
-        CellKey key{
-            static_cast<int>(std::floor(pos.x / 30.f)),
-            static_cast<int>(std::floor(pos.y / 30.f))
-        };
-        grid[key].push_back(idx);
+            size_t idx = solids.size();
+            solids.push_back({pos.x, pos.y, r, sx, sy});
+            CellKey key{
+                static_cast<int>(std::floor(pos.x / 30.f)),
+                static_cast<int>(std::floor(pos.y / 30.f))
+            };
+            grid[key].push_back(idx);
+        } else if (obj->m_objectType == GameObjectType::Slope) {
+            slopes.push_back(obj);
+        } else if (obj->m_objectType == GameObjectType::Hazard || obj->m_objectType == GameObjectType::AnimatedHazard) {
+            if (isSawObject(obj)) saws.push_back(obj);
+            else spikes.push_back(obj);
+        }
     }
 
-    solidCount = static_cast<int>(solids.size());
-    if (solids.empty()) return "";
+    counts.blocks = static_cast<int>(solids.size());
+    counts.spikes = static_cast<int>(spikes.size());
+    counts.saws = static_cast<int>(saws.size());
+    counts.slopes = static_cast<int>(slopes.size());
+
+    if (solids.empty() && spikes.empty() && saws.empty() && slopes.empty()) return "";
 
     auto hasNeighborAt = [&](const SolidInfo& cur, float lx, float ly) -> bool {
-        float rad = cur.rot * 0.0174532925f;
+        float rad = cur.rot * kDegToRad;
         float c = std::cos(rad);
         float sn = std::sin(rad);
-        float tx = cur.x + (lx * cur.scale) * c + (ly * cur.scale) * sn;
-        float ty = cur.y - (lx * cur.scale) * sn + (ly * cur.scale) * c;
-        float tol = 8.f * cur.scale;
+        float tx = cur.x + (lx * cur.sx) * c + (ly * cur.sy) * sn;
+        float ty = cur.y - (lx * cur.sx) * sn + (ly * cur.sy) * c;
+        float tol = 8.f * std::max(cur.sx, cur.sy);
 
         int cx = static_cast<int>(std::floor(tx / 30.f));
         int cy = static_cast<int>(std::floor(ty / 30.f));
-        int radCells = std::clamp(static_cast<int>(std::ceil(cur.scale * 1.1f)), 1, 2);
+        int radCells = std::clamp(static_cast<int>(std::ceil(std::max(cur.sx, cur.sy) * 1.1f)), 1, 2);
 
         for (int dx = -radCells; dx <= radCells; ++dx) {
             for (int dy = -radCells; dy <= radCells; ++dy) {
@@ -225,7 +536,7 @@ static std::string buildAutoDecoString(
                 for (size_t ni : it->second) {
                     const auto& o = solids[ni];
                     if (std::abs(o.x - cur.x) < 1.f && std::abs(o.y - cur.y) < 1.f) continue;
-                    if (std::abs(o.scale - cur.scale) > 0.25f) continue;
+                    if (std::abs(o.sx - cur.sx) > 0.25f || std::abs(o.sy - cur.sy) > 0.25f) continue;
                     if (std::abs(o.x - tx) <= tol && std::abs(o.y - ty) <= tol) {
                         return true;
                     }
@@ -235,153 +546,163 @@ static std::string buildAutoDecoString(
         return false;
     };
 
+    bool drawShadow = addShadow || (pattern == DecoPattern::Shadow);
     std::string result;
-    result.reserve(solids.size() * 480);
+    result.reserve(solids.size() * 480 + spikes.size() * 1400 + slopes.size() * 1200 + saws.size() * 600);
 
+    // 1. Blocks (Auto-Tile)
     for (const auto& b : solids) {
         bool hasTop = hasNeighborAt(b, 0.f, 30.f);
         bool hasBottom = hasNeighborAt(b, 0.f, -30.f);
         bool hasLeft = hasNeighborAt(b, -30.f, 0.f);
         bool hasRight = hasNeighborAt(b, 30.f, 0.f);
 
-        // Sedikit dilebarkan di sisi tersambung supaya nyatu mulus tanpa celah garis putih
         float bx0 = hasLeft ? -15.45f : -15.0f;
         float bx1 = hasRight ? 15.45f : 15.0f;
         float by0 = hasBottom ? -15.45f : -15.0f;
         float by1 = hasTop ? 15.45f : 15.0f;
 
-        int gx = static_cast<int>(std::round(b.x / (30.f * b.scale)));
-        int gy = static_cast<int>(std::round(b.y / (30.f * b.scale)));
+        int gx = static_cast<int>(std::round(b.x / (30.f * b.sx)));
+        int gy = static_cast<int>(std::round(b.y / (30.f * b.sy)));
         bool checker = ((gx + gy) & 1) == 0;
 
-        bool drawShadow = addShadow || (pattern == DecoPattern::Shadow);
         if (drawShadow) {
-            float sx0 = hasLeft ? -10.5f : -10.0f;
-            float sx1 = hasRight ? 15.45f : 20.0f;
-            float sy0 = hasBottom ? -15.45f : -20.5f;
-            float sy1 = hasTop ? 10.5f : 10.0f;
-            result += makeRectLocal(b.x, b.y, b.rot, b.scale, sx0, sx1, sy0, sy1, 1, 5, 5);
+            result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, by0, by1, 1, 5, 5, 4.0f, -4.5f);
         }
 
-        // Base block solid flat (zero hitbox)
-        result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, by0, by1, 3, 10, 1);
+        result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, by0, by1, 3, 10, 1);
 
         switch (pattern) {
-            case DecoPattern::Lineless: {
+            case DecoPattern::Lineless:
                 break;
-            }
-            case DecoPattern::BevelCap: {
+            case DecoPattern::BevelCap:
                 if (!hasTop) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 9.2f, 15.0f, 3, 16, 3);
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 13.0f, 15.0f, 3, 18, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 9.2f, 15.0f, 3, 16, 3);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 13.0f, 15.0f, 3, 18, 4);
                 }
-                if (!hasBottom) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, -15.0f, -10.5f, 3, 16, 5);
-                }
+                if (!hasBottom)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, -15.0f, -10.5f, 3, 16, 5);
                 if (!hasLeft) {
                     float ly0 = hasBottom ? -15.45f : -10.5f;
                     float ly1 = hasTop ? 15.45f : 9.2f;
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -15.0f, -12.4f, ly0, ly1, 3, 15, 2);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -15.0f, -12.4f, ly0, ly1, 3, 15, 2);
                 }
                 if (!hasRight) {
                     float ry0 = hasBottom ? -15.45f : -10.5f;
                     float ry1 = hasTop ? 15.45f : 9.2f;
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 12.4f, 15.0f, ry0, ry1, 3, 15, 2);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 12.4f, 15.0f, ry0, ry1, 3, 15, 2);
                 }
                 break;
-            }
             case DecoPattern::Layer3D: {
                 float px0 = hasLeft ? -15.45f : -10.2f;
                 float px1 = hasRight ? 15.45f : 10.2f;
                 float py0 = hasBottom ? -15.45f : -10.2f;
                 float py1 = hasTop ? 15.45f : 10.2f;
-                result += makeRectLocal(b.x, b.y, b.rot, b.scale, px0, px1, py0, py1, 3, 12, 2);
-
+                result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, px0, px1, py0, py1, 3, 12, 2);
                 if (!hasTop) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, px0, px1, 8.2f, 10.4f, 3, 16, 3);
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 13.0f, 15.0f, 3, 18, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, px0, px1, 8.2f, 10.4f, 3, 16, 3);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 13.0f, 15.0f, 3, 18, 4);
                 }
-                if (!hasBottom) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, px0, px1, -10.4f, -8.2f, 3, 16, 5);
-                }
-                if (!hasLeft) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -10.4f, -8.2f, py0, py1, 3, 16, 3);
-                }
-                if (!hasRight) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 8.2f, 10.4f, py0, py1, 3, 16, 3);
-                }
+                if (!hasBottom)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, px0, px1, -10.4f, -8.2f, 3, 16, 5);
+                if (!hasLeft)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -10.4f, -8.2f, py0, py1, 3, 16, 3);
+                if (!hasRight)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 8.2f, 10.4f, py0, py1, 3, 16, 3);
                 break;
             }
-            case DecoPattern::Stripe: {
-                if (checker) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, by0, by1, 3, 11, 2);
-                }
+            case DecoPattern::Stripe:
+                if (checker)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, by0, by1, 3, 11, 2);
                 if (!hasTop) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 12.2f, 15.0f, 3, 17, 4);
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 8.0f, 9.8f, 3, 16, 3);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 12.2f, 15.0f, 3, 17, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 8.0f, 9.8f, 3, 16, 3);
                 }
-                if (!hasBottom) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, -15.0f, -12.6f, 3, 17, 3);
-                }
-                if (!hasLeft) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -15.0f, -12.6f, by0, by1, 3, 16, 3);
-                }
-                if (!hasRight) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 12.6f, 15.0f, by0, by1, 3, 16, 3);
-                }
-                // Rivet kotak kecil hanya di sudut luar sejati
+                if (!hasBottom)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, -15.0f, -12.6f, 3, 17, 3);
+                if (!hasLeft)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -15.0f, -12.6f, by0, by1, 3, 16, 3);
+                if (!hasRight)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 12.6f, 15.0f, by0, by1, 3, 16, 3);
                 if (!hasTop && !hasLeft)
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -11.5f, -7.8f, 7.8f, 11.5f, 3, 20, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -11.5f, -7.8f, 7.8f, 11.5f, 3, 20, 4);
                 if (!hasTop && !hasRight)
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 7.8f, 11.5f, 7.8f, 11.5f, 3, 20, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 7.8f, 11.5f, 7.8f, 11.5f, 3, 20, 4);
                 if (!hasBottom && !hasLeft)
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -11.5f, -7.8f, -11.5f, -7.8f, 3, 20, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -11.5f, -7.8f, -11.5f, -7.8f, 3, 20, 4);
                 if (!hasBottom && !hasRight)
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 7.8f, 11.5f, -11.5f, -7.8f, 3, 20, 4);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 7.8f, 11.5f, -11.5f, -7.8f, 3, 20, 4);
                 break;
-            }
             case DecoPattern::Tech: {
                 float px0 = hasLeft ? -15.45f : -11.6f;
                 float px1 = hasRight ? 15.45f : 11.6f;
                 float py0 = hasBottom ? -15.45f : -11.6f;
                 float py1 = hasTop ? 15.45f : 11.6f;
-                result += makeRectLocal(b.x, b.y, b.rot, b.scale, px0, px1, py0, py1, 3, 12, 2);
-
-                if (!hasTop) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 12.8f, 15.0f, 3, 18, 3);
-                }
-                if (!hasBottom) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, -15.0f, -12.8f, 3, 18, 3);
-                }
-                if (!hasLeft) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -15.0f, -12.8f, by0, by1, 3, 18, 3);
-                }
-                if (!hasRight) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 12.8f, 15.0f, by0, by1, 3, 18, 3);
-                }
-
+                result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, px0, px1, py0, py1, 3, 12, 2);
+                if (!hasTop)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 12.8f, 15.0f, 3, 18, 3);
+                if (!hasBottom)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, -15.0f, -12.8f, 3, 18, 3);
+                if (!hasLeft)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -15.0f, -12.8f, by0, by1, 3, 18, 3);
+                if (!hasRight)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 12.8f, 15.0f, by0, by1, 3, 18, 3);
                 if (checker) {
-                    result += makeDiamondLocal(b.x, b.y, b.rot, b.scale, 0.f, 0.f, 7.2f, 3, 19, 3);
-                    result += makeDiamondLocal(b.x, b.y, b.rot, b.scale, 0.f, 0.f, 3.6f, 3, 20, 4);
+                    result += makeDiamondLocal(b.x, b.y, b.rot, b.sx, b.sy, 0.f, 0.f, 7.2f, 3, 19, 3);
+                    result += makeDiamondLocal(b.x, b.y, b.rot, b.sx, b.sy, 0.f, 0.f, 3.6f, 3, 20, 4);
                 } else {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -5.0f, 5.0f, -1.0f, 1.0f, 3, 19, 3);
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -5.0f, 5.0f, -1.0f, 1.0f, 3, 19, 3);
                 }
                 break;
             }
-            case DecoPattern::Shadow: {
-                if (!hasTop) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, bx0, bx1, 12.6f, 15.0f, 3, 18, 4);
-                }
-                if (!hasLeft) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, -15.0f, -13.0f, by0, by1, 3, 16, 3);
-                }
-                if (!hasRight) {
-                    result += makeRectLocal(b.x, b.y, b.rot, b.scale, 13.0f, 15.0f, by0, by1, 3, 16, 3);
-                }
+            case DecoPattern::Shadow:
+                if (!hasTop)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, bx0, bx1, 12.6f, 15.0f, 3, 18, 4);
+                if (!hasLeft)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, -15.0f, -13.0f, by0, by1, 3, 16, 3);
+                if (!hasRight)
+                    result += makeRectLocal(b.x, b.y, b.rot, b.sx, b.sy, 13.0f, 15.0f, by0, by1, 3, 16, 3);
                 break;
-            }
         }
     }
+
+    auto extractSize = [](GameObject* obj) -> CCSize {
+        float sx = std::max(0.15f, std::abs(obj->getScaleX()));
+        float sy = std::max(0.15f, std::abs(obj->getScaleY()));
+        CCSize sz = obj->getContentSize();
+        float w = (sz.width >= 4.f) ? sz.width * sx : 30.f * sx;
+        float h = (sz.height >= 4.f) ? sz.height * sy : 30.f * sy;
+        return {w, h};
+    };
+
+    // 2. Slopes
+    for (auto* obj : slopes) {
+        CCPoint pos = obj->getPosition();
+        CCSize sz = extractSize(obj);
+        ObjTransform tr{pos.x, pos.y, obj->getRotation(), obj->isFlipX(), obj->isFlipY()};
+        appendSlopeDeco(result, tr, sz.width, sz.height, pattern, drawShadow);
+        if (hideOri) obj->m_isHide = true;
+    }
+
+    // 3. Spikes
+    for (auto* obj : spikes) {
+        CCPoint pos = obj->getPosition();
+        CCSize sz = extractSize(obj);
+        ObjTransform tr{pos.x, pos.y, obj->getRotation(), obj->isFlipX(), obj->isFlipY()};
+        appendSpikeDeco(result, tr, sz.width, sz.height, pattern, drawShadow);
+        if (hideOri) obj->m_isHide = true;
+    }
+
+    // 4. Saws (Gergaji)
+    for (auto* obj : saws) {
+        CCPoint pos = obj->getPosition();
+        CCSize sz = extractSize(obj);
+        float radius = std::max(sz.width, sz.height) * 0.5f;
+        ObjTransform tr{pos.x, pos.y, obj->getRotation(), obj->isFlipX(), obj->isFlipY()};
+        appendSawDeco(result, tr, radius, pattern, drawShadow);
+        if (hideOri) obj->m_isHide = true;
+    }
+
     return result;
 }
 
@@ -415,6 +736,15 @@ static CCLayerColor* makeRectNode(float x, float y, float w, float h, ccColor3B 
     return node;
 }
 
+static CCLayerColor* makeRotRectNode(float cx, float cy, float w, float h, float rotDeg, ccColor3B col, GLubyte op = 255) {
+    auto node = CCLayerColor::create({col.r, col.g, col.b, op}, w, h);
+    node->ignoreAnchorPointForPosition(false);
+    node->setAnchorPoint({0.5f, 0.5f});
+    node->setPosition({cx, cy});
+    node->setRotation(rotDeg);
+    return node;
+}
+
 class AutoDecoPopup : public geode::Popup {
 protected:
     EditorUI* m_editorUI = nullptr;
@@ -422,6 +752,7 @@ protected:
     int m_themeIdx = 0;
     bool m_autoColor = true;
     bool m_addShadow = false;
+    bool m_hideOri = true;
 
     std::array<CCScale9Sprite*, 6> m_patternBorders{};
     std::array<CCScale9Sprite*, 6> m_patternBgs{};
@@ -437,6 +768,8 @@ protected:
     CCScale9Sprite* m_colorToggleBg = nullptr;
     CCLabelBMFont* m_shadowToggleLbl = nullptr;
     CCScale9Sprite* m_shadowToggleBg = nullptr;
+    CCLabelBMFont* m_hideToggleLbl = nullptr;
+    CCScale9Sprite* m_hideToggleBg = nullptr;
 
     bool init(EditorUI* editorUI) {
         if (!Popup::init(446.f, 260.f)) return false;
@@ -445,14 +778,14 @@ protected:
         if (m_bgSprite) {
             m_bgSprite->setColor({20, 22, 34});
         }
-        this->setTitle("Vox Auto Deco v3");
+        this->setTitle("Vox Auto Deco v4");
 
         auto size = m_mainLayer->getContentSize();
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
         m_mainLayer->addChild(menu, 10);
 
-        auto sub = CCLabelBMFont::create("Auto-Tile  |  Layer 1  |  Group 99  |  Zero Hitbox", "chatFont.fnt");
+        auto sub = CCLabelBMFont::create("Blok • Spike • Saw • Slope  |  Layer 1  |  Group 99", "chatFont.fnt");
         sub->setScale(0.50f);
         sub->setColor({160, 172, 205});
         sub->setPosition({size.width * 0.5f, 223.f});
@@ -461,15 +794,13 @@ protected:
         m_accentLine = makeRectNode(18.f, 212.f, 410.f, 1.5f, kThemes[0].accent, 210);
         m_mainLayer->addChild(m_accentLine);
 
-        // Label DESAIN BLOK
-        auto lblPat = CCLabelBMFont::create("DESAIN BLOK", "bigFont.fnt");
+        auto lblPat = CCLabelBMFont::create("DESAIN", "bigFont.fnt");
         lblPat->setScale(0.28f);
         lblPat->setAnchorPoint({0.f, 0.5f});
         lblPat->setColor({195, 206, 232});
         lblPat->setPosition({19.f, 199.f});
         m_mainLayer->addChild(lblPat);
 
-        // 2x3 Pattern Cards
         const float patXs[3] = {59.f, 147.f, 235.f};
         const float patYs[2] = {177.f, 144.f};
         for (int i = 0; i < 6; ++i) {
@@ -505,7 +836,6 @@ protected:
             menu->addChild(btn);
         }
 
-        // Label PALET WARNA
         auto lblCol = CCLabelBMFont::create("PALET WARNA", "bigFont.fnt");
         lblCol->setScale(0.28f);
         lblCol->setAnchorPoint({0.f, 0.5f});
@@ -513,7 +843,6 @@ protected:
         lblCol->setPosition({19.f, 118.f});
         m_mainLayer->addChild(lblCol);
 
-        // 2x4 Color Palette Cards
         const float colXs[4] = {48.f, 114.f, 180.f, 246.f};
         const float colYs[2] = {94.f, 58.f};
         for (int i = 0; i < 8; ++i) {
@@ -535,7 +864,6 @@ protected:
             bg->setPosition({w * 0.5f, h * 0.5f});
             card->addChild(bg, 1);
 
-            // 3 Swatch Mini Bars: BG | Block | Accent
             card->addChild(makeRectNode(7.f, 15.f, 15.f, 10.f, kThemes[i].bg), 2);
             card->addChild(makeRectNode(22.5f, 15.f, 15.f, 10.f, kThemes[i].block), 2);
             card->addChild(makeRectNode(38.f, 15.f, 15.f, 10.f, kThemes[i].accent), 2);
@@ -582,8 +910,8 @@ protected:
         previewPanel->addChild(m_previewPatternLbl, 3);
 
         // Bottom Bar Toggles & Apply Button
-        {
-            float w = 114.f, h = 26.f;
+        auto makeToggleBtn = [&](float w, float cx, const char* txt, SEL_MenuHandler cb, CCScale9Sprite*& outBg, CCLabelBMFont*& outLbl) {
+            float h = 26.f;
             auto node = CCNode::create();
             node->setContentSize({w, h});
             node->setAnchorPoint({0.5f, 0.5f});
@@ -594,44 +922,25 @@ protected:
             bg->setPosition({w * 0.5f, h * 0.5f});
             node->addChild(bg, 0);
 
-            auto lbl = CCLabelBMFont::create("Auto Warna: ON", "bigFont.fnt");
-            lbl->setScale(0.25f);
+            auto lbl = CCLabelBMFont::create(txt, "bigFont.fnt");
+            lbl->setScale(0.22f);
             lbl->setPosition({w * 0.5f, h * 0.5f + 0.5f});
             node->addChild(lbl, 1);
 
-            m_colorToggleBg = bg;
-            m_colorToggleLbl = lbl;
+            outBg = bg;
+            outLbl = lbl;
 
-            auto btn = CCMenuItemSpriteExtra::create(node, this, menu_selector(AutoDecoPopup::onToggleColor));
-            btn->setPosition({75.f, 22.f});
+            auto btn = CCMenuItemSpriteExtra::create(node, this, cb);
+            btn->setPosition({cx, 22.f});
             menu->addChild(btn);
-        }
+        };
+
+        makeToggleBtn(82.f, 59.f, "Warna: ON", menu_selector(AutoDecoPopup::onToggleColor), m_colorToggleBg, m_colorToggleLbl);
+        makeToggleBtn(82.f, 149.f, "Shadow: OFF", menu_selector(AutoDecoPopup::onToggleShadow), m_shadowToggleBg, m_shadowToggleLbl);
+        makeToggleBtn(88.f, 242.f, "Hide Ori: ON", menu_selector(AutoDecoPopup::onToggleHideOri), m_hideToggleBg, m_hideToggleLbl);
+
         {
-            float w = 96.f, h = 26.f;
-            auto node = CCNode::create();
-            node->setContentSize({w, h});
-            node->setAnchorPoint({0.5f, 0.5f});
-
-            auto bg = CCScale9Sprite::create("square02b_001.png");
-            bg->setContentSize({w * 2.f, h * 2.f});
-            bg->setScale(0.5f);
-            bg->setPosition({w * 0.5f, h * 0.5f});
-            node->addChild(bg, 0);
-
-            auto lbl = CCLabelBMFont::create("Shadow: OFF", "bigFont.fnt");
-            lbl->setScale(0.25f);
-            lbl->setPosition({w * 0.5f, h * 0.5f + 0.5f});
-            node->addChild(lbl, 1);
-
-            m_shadowToggleBg = bg;
-            m_shadowToggleLbl = lbl;
-
-            auto btn = CCMenuItemSpriteExtra::create(node, this, menu_selector(AutoDecoPopup::onToggleShadow));
-            btn->setPosition({192.f, 22.f});
-            menu->addChild(btn);
-        }
-        {
-            float w = 158.f, h = 28.f;
+            float w = 134.f, h = 28.f;
             auto node = CCNode::create();
             node->setContentSize({w, h});
             node->setAnchorPoint({0.5f, 0.5f});
@@ -643,7 +952,7 @@ protected:
             node->addChild(bg, 0);
 
             auto lbl = CCLabelBMFont::create("TERAPKAN DECO", "bigFont.fnt");
-            lbl->setScale(0.32f);
+            lbl->setScale(0.28f);
             lbl->setColor({18, 22, 34});
             lbl->setPosition({w * 0.5f, h * 0.5f + 0.5f});
             node->addChild(lbl, 1);
@@ -651,7 +960,7 @@ protected:
             m_applyBg = bg;
 
             auto btn = CCMenuItemSpriteExtra::create(node, this, menu_selector(AutoDecoPopup::onApplyDeco));
-            btn->setPosition({349.f, 22.f});
+            btn->setPosition({361.f, 22.f});
             menu->addChild(btn);
         }
 
@@ -672,30 +981,21 @@ protected:
 
         bool drawSh = m_addShadow || (m_pattern == DecoPattern::Shadow);
         if (drawSh) {
-            float sx0 = hasLeft ? bx0 : 4.f * sc;
-            float sx1 = hasRight ? bx1 : sz + 4.5f * sc;
-            float sy0 = hasBottom ? by0 : -5.f * sc;
-            float sy1 = hasTop ? by1 : sz - 4.f * sc;
-            parent->addChild(makeRectNode(x + sx0, y + sy0, sx1 - sx0, sy1 - sy0, t.shadow), 1);
+            parent->addChild(makeRectNode(x + bx0 + 2.8f, y + by0 - 3.0f, bx1 - bx0, by1 - by0, t.shadow), 1);
         }
 
         parent->addChild(makeRectNode(x + bx0, y + by0, bx1 - bx0, by1 - by0, t.block), 3);
 
         switch (m_pattern) {
-            case DecoPattern::Lineless:
-                break;
+            case DecoPattern::Lineless: break;
             case DecoPattern::BevelCap:
                 if (!hasTop) {
                     parent->addChild(makeRectNode(x + bx0, y + sz - 5.8f * sc, bx1 - bx0, 5.8f * sc, t.trim), 5);
                     parent->addChild(makeRectNode(x + bx0, y + sz - 2.0f * sc, bx1 - bx0, 2.0f * sc, t.accent), 6);
                 }
-                if (!hasBottom) {
-                    parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 4.5f * sc, t.shadow), 5);
-                }
-                if (!hasLeft)
-                    parent->addChild(makeRectNode(x, y, 2.6f * sc, sz, t.inner), 4);
-                if (!hasRight)
-                    parent->addChild(makeRectNode(x + sz - 2.6f * sc, y, 2.6f * sc, sz, t.inner), 4);
+                if (!hasBottom) parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 4.5f * sc, t.shadow), 5);
+                if (!hasLeft) parent->addChild(makeRectNode(x, y, 2.6f * sc, sz, t.inner), 4);
+                if (!hasRight) parent->addChild(makeRectNode(x + sz - 2.6f * sc, y, 2.6f * sc, sz, t.inner), 4);
                 break;
             case DecoPattern::Layer3D: {
                 float px0 = hasLeft ? bx0 : 4.8f * sc;
@@ -707,35 +1007,20 @@ protected:
                     parent->addChild(makeRectNode(x + px0, y + sz - 6.8f * sc, px1 - px0, 2.2f * sc, t.trim), 5);
                     parent->addChild(makeRectNode(x + bx0, y + sz - 2.0f * sc, bx1 - bx0, 2.0f * sc, t.accent), 6);
                 }
-                if (!hasBottom)
-                    parent->addChild(makeRectNode(x + px0, y + 4.8f * sc, px1 - px0, 2.2f * sc, t.shadow), 5);
-                if (!hasLeft)
-                    parent->addChild(makeRectNode(x + 4.8f * sc, y + py0, 2.2f * sc, py1 - py0, t.trim), 5);
-                if (!hasRight)
-                    parent->addChild(makeRectNode(x + sz - 7.0f * sc, y + py0, 2.2f * sc, py1 - py0, t.trim), 5);
+                if (!hasBottom) parent->addChild(makeRectNode(x + px0, y + 4.8f * sc, px1 - px0, 2.2f * sc, t.shadow), 5);
+                if (!hasLeft) parent->addChild(makeRectNode(x + 4.8f * sc, y + py0, 2.2f * sc, py1 - py0, t.trim), 5);
+                if (!hasRight) parent->addChild(makeRectNode(x + sz - 7.0f * sc, y + py0, 2.2f * sc, py1 - py0, t.trim), 5);
                 break;
             }
             case DecoPattern::Stripe:
-                if (checker)
-                    parent->addChild(makeRectNode(x + bx0, y + by0, bx1 - bx0, by1 - by0, t.inner), 4);
+                if (checker) parent->addChild(makeRectNode(x + bx0, y + by0, bx1 - bx0, by1 - by0, t.inner), 4);
                 if (!hasTop) {
                     parent->addChild(makeRectNode(x + bx0, y + sz - 2.8f * sc, bx1 - bx0, 2.8f * sc, t.accent), 6);
                     parent->addChild(makeRectNode(x + bx0, y + sz - 7.0f * sc, bx1 - bx0, 1.8f * sc, t.trim), 5);
                 }
-                if (!hasBottom)
-                    parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 2.4f * sc, t.trim), 5);
-                if (!hasLeft)
-                    parent->addChild(makeRectNode(x, y + by0, 2.4f * sc, by1 - by0, t.trim), 5);
-                if (!hasRight)
-                    parent->addChild(makeRectNode(x + sz - 2.4f * sc, y + by0, 2.4f * sc, by1 - by0, t.trim), 5);
-                if (!hasTop && !hasLeft)
-                    parent->addChild(makeRectNode(x + 3.5f * sc, y + sz - 7.2f * sc, 3.7f * sc, 3.7f * sc, t.accent), 7);
-                if (!hasTop && !hasRight)
-                    parent->addChild(makeRectNode(x + sz - 7.2f * sc, y + sz - 7.2f * sc, 3.7f * sc, 3.7f * sc, t.accent), 7);
-                if (!hasBottom && !hasLeft)
-                    parent->addChild(makeRectNode(x + 3.5f * sc, y + 3.5f * sc, 3.7f * sc, 3.7f * sc, t.accent), 7);
-                if (!hasBottom && !hasRight)
-                    parent->addChild(makeRectNode(x + sz - 7.2f * sc, y + 3.5f * sc, 3.7f * sc, 3.7f * sc, t.accent), 7);
+                if (!hasBottom) parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 2.4f * sc, t.trim), 5);
+                if (!hasLeft) parent->addChild(makeRectNode(x, y + by0, 2.4f * sc, by1 - by0, t.trim), 5);
+                if (!hasRight) parent->addChild(makeRectNode(x + sz - 2.4f * sc, y + by0, 2.4f * sc, by1 - by0, t.trim), 5);
                 break;
             case DecoPattern::Tech: {
                 float px0 = hasLeft ? bx0 : 3.4f * sc;
@@ -743,42 +1028,99 @@ protected:
                 float py0 = hasBottom ? by0 : 3.4f * sc;
                 float py1 = hasTop ? by1 : sz - 3.4f * sc;
                 parent->addChild(makeRectNode(x + px0, y + py0, px1 - px0, py1 - py0, t.inner), 4);
-                if (!hasTop)
-                    parent->addChild(makeRectNode(x + bx0, y + sz - 2.2f * sc, bx1 - bx0, 2.2f * sc, t.trim), 6);
-                if (!hasBottom)
-                    parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 2.2f * sc, t.trim), 6);
-                if (!hasLeft)
-                    parent->addChild(makeRectNode(x, y + by0, 2.2f * sc, by1 - by0, t.trim), 6);
-                if (!hasRight)
-                    parent->addChild(makeRectNode(x + sz - 2.2f * sc, y + by0, 2.2f * sc, by1 - by0, t.trim), 6);
-
+                if (!hasTop) parent->addChild(makeRectNode(x + bx0, y + sz - 2.2f * sc, bx1 - bx0, 2.2f * sc, t.trim), 6);
+                if (!hasBottom) parent->addChild(makeRectNode(x + bx0, y, bx1 - bx0, 2.2f * sc, t.trim), 6);
+                if (!hasLeft) parent->addChild(makeRectNode(x, y + by0, 2.2f * sc, by1 - by0, t.trim), 6);
+                if (!hasRight) parent->addChild(makeRectNode(x + sz - 2.2f * sc, y + by0, 2.2f * sc, by1 - by0, t.trim), 6);
                 if (checker) {
-                    auto d1 = CCLayerColor::create({t.trim.r, t.trim.g, t.trim.b, 255}, 7.2f * sc, 7.2f * sc);
-                    d1->ignoreAnchorPointForPosition(false);
-                    d1->setAnchorPoint({0.5f, 0.5f});
-                    d1->setRotation(45.f);
-                    d1->setPosition({x + sz * 0.5f, y + sz * 0.5f});
-                    parent->addChild(d1, 7);
-
-                    auto d2 = CCLayerColor::create({t.accent.r, t.accent.g, t.accent.b, 255}, 3.6f * sc, 3.6f * sc);
-                    d2->ignoreAnchorPointForPosition(false);
-                    d2->setAnchorPoint({0.5f, 0.5f});
-                    d2->setRotation(45.f);
-                    d2->setPosition({x + sz * 0.5f, y + sz * 0.5f});
-                    parent->addChild(d2, 8);
+                    parent->addChild(makeRotRectNode(x + sz * 0.5f, y + sz * 0.5f, 7.2f * sc, 7.2f * sc, 45.f, t.trim), 7);
+                    parent->addChild(makeRotRectNode(x + sz * 0.5f, y + sz * 0.5f, 3.6f * sc, 3.6f * sc, 45.f, t.accent), 8);
                 } else {
                     parent->addChild(makeRectNode(x + sz * 0.5f - 5.f * sc, y + sz * 0.5f - 1.f * sc, 10.f * sc, 2.f * sc, t.trim), 7);
                 }
                 break;
             }
             case DecoPattern::Shadow:
-                if (!hasTop)
-                    parent->addChild(makeRectNode(x + bx0, y + sz - 2.4f * sc, bx1 - bx0, 2.4f * sc, t.accent), 6);
-                if (!hasLeft)
-                    parent->addChild(makeRectNode(x, y + by0, 2.0f * sc, by1 - by0, t.trim), 5);
-                if (!hasRight)
-                    parent->addChild(makeRectNode(x + sz - 2.0f * sc, y + by0, 2.0f * sc, by1 - by0, t.trim), 5);
+                if (!hasTop) parent->addChild(makeRectNode(x + bx0, y + sz - 2.4f * sc, bx1 - bx0, 2.4f * sc, t.accent), 6);
+                if (!hasLeft) parent->addChild(makeRectNode(x, y + by0, 2.0f * sc, by1 - by0, t.trim), 5);
+                if (!hasRight) parent->addChild(makeRectNode(x + sz - 2.0f * sc, y + by0, 2.0f * sc, by1 - by0, t.trim), 5);
                 break;
+        }
+    }
+
+    void drawMiniSpike(CCNode* parent, float cx, float baseY, float sz, const DecoTheme& t) {
+        int strips = 10;
+        float dy = sz / static_cast<float>(strips);
+        bool drawSh = m_addShadow || (m_pattern == DecoPattern::Shadow);
+        for (int i = 0; i < strips - 1; ++i) {
+            float y0 = i * dy;
+            float y1 = y0 + dy;
+            float hw = (sz * 0.5f) * ((sz - y1) / sz);
+            if (drawSh) {
+                parent->addChild(makeRectNode(cx - hw + 2.5f, baseY + y0 - 2.5f, hw * 2.f, dy + 0.3f, t.shadow), 2);
+            }
+            ccColor3B col = (m_pattern == DecoPattern::Stripe && (i % 3 == 1)) ? t.inner : t.block;
+            parent->addChild(makeRectNode(cx - hw, baseY + y0, hw * 2.f, dy + 0.3f, col), 5);
+        }
+        bool isLineless = (m_pattern == DecoPattern::Lineless);
+        float len = std::sqrt((sz * 0.5f) * (sz * 0.5f) + sz * sz);
+        float deg = std::atan2(sz * 0.5f, sz) * kRadToDeg;
+        ccColor3B leftC = isLineless ? t.block : ((m_pattern == DecoPattern::BevelCap || m_pattern == DecoPattern::Shadow) ? t.accent : t.trim);
+        ccColor3B rightC = isLineless ? t.block : t.trim;
+        float bt = isLineless ? 1.4f : 1.9f;
+        parent->addChild(makeRotRectNode(cx - sz * 0.23f, baseY + sz * 0.48f, bt, len * 0.94f, deg, leftC), 6);
+        parent->addChild(makeRotRectNode(cx + sz * 0.23f, baseY + sz * 0.48f, bt, len * 0.94f, -deg, rightC), 6);
+    }
+
+    void drawMiniSlopeRightDesc(CCNode* parent, float x, float y, float sz, const DecoTheme& t) {
+        // Slopes down from top-left (x, y+sz) to bottom-right (x+sz, y)
+        int strips = 10;
+        float dy = sz / static_cast<float>(strips);
+        bool drawSh = m_addShadow || (m_pattern == DecoPattern::Shadow);
+        for (int i = 0; i < strips - 1; ++i) {
+            float y0 = i * dy;
+            float y1 = y0 + dy;
+            float sw = sz * ((sz - y1) / sz);
+            if (drawSh) {
+                parent->addChild(makeRectNode(x + 2.5f, y + y0 - 2.5f, sw, dy + 0.3f, t.shadow), 2);
+            }
+            ccColor3B col = (m_pattern == DecoPattern::Stripe && (i % 3 == 1)) ? t.inner : t.block;
+            parent->addChild(makeRectNode(x, y + y0, sw, dy + 0.3f, col), 4);
+        }
+        bool isLineless = (m_pattern == DecoPattern::Lineless);
+        float len = sz * 1.4142f;
+        parent->addChild(makeRotRectNode(x + sz * 0.47f, y + sz * 0.47f, len * 0.96f, isLineless ? 2.0f : 2.8f, 45.f, isLineless ? t.block : t.trim), 6);
+        if (!isLineless) {
+            parent->addChild(makeRotRectNode(x + sz * 0.48f, y + sz * 0.49f, len * 0.96f, 1.3f, 45.f, t.accent), 7);
+        }
+    }
+
+    void drawMiniSaw(CCNode* parent, float cx, float cy, float radius, const DecoTheme& t) {
+        float outerSq = radius * 1.4142f;
+        bool drawSh = m_addShadow || (m_pattern == DecoPattern::Shadow);
+        if (drawSh) {
+            for (int i = 0; i < 3; ++i)
+                parent->addChild(makeRotRectNode(cx + 2.5f, cy - 2.8f, outerSq, outerSq, i * 30.f, t.shadow), 1);
+        }
+        if (m_pattern == DecoPattern::Lineless) {
+            for (int i = 0; i < 3; ++i)
+                parent->addChild(makeRotRectNode(cx, cy, outerSq, outerSq, i * 30.f, t.block), 5);
+        } else if (m_pattern == DecoPattern::Tech) {
+            for (int i = 0; i < 2; ++i)
+                parent->addChild(makeRotRectNode(cx, cy, outerSq, outerSq, i * 45.f, t.trim), 5);
+            for (int i = 0; i < 2; ++i)
+                parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.78f, outerSq * 0.78f, 22.5f + i * 45.f, t.block), 6);
+            parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.45f, outerSq * 0.45f, 0.f, t.inner), 7);
+            parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.22f, outerSq * 0.22f, 45.f, t.accent), 8);
+        } else {
+            int n = (m_pattern == DecoPattern::Layer3D) ? 4 : 3;
+            float step = 90.f / static_cast<float>(n);
+            for (int i = 0; i < n; ++i)
+                parent->addChild(makeRotRectNode(cx, cy, outerSq, outerSq, i * step, (m_pattern == DecoPattern::Stripe && i == 1) ? t.inner : t.trim), 5);
+            for (int i = 0; i < n; ++i)
+                parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.80f, outerSq * 0.80f, i * step, t.block), 6);
+            parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.45f, outerSq * 0.45f, 0.f, t.inner), 7);
+            parent->addChild(makeRotRectNode(cx, cy, outerSq * 0.22f, outerSq * 0.22f, 45.f, t.accent), 8);
         }
     }
 
@@ -799,28 +1141,33 @@ protected:
             m_themeBorders[i]->setColor(active ? kThemes[i].accent : ccColor3B{55, 62, 88});
         }
 
-        m_colorToggleLbl->setString(m_autoColor ? "Auto Warna: ON" : "Auto Warna: OFF");
+        m_colorToggleLbl->setString(m_autoColor ? "Warna: ON" : "Warna: OFF");
         m_colorToggleBg->setColor(m_autoColor ? ccColor3B{46, 118, 92} : ccColor3B{52, 56, 74});
 
         m_shadowToggleLbl->setString(m_addShadow ? "Shadow: ON" : "Shadow: OFF");
         m_shadowToggleBg->setColor(m_addShadow ? ccColor3B{88, 62, 148} : ccColor3B{52, 56, 74});
 
+        m_hideToggleLbl->setString(m_hideOri ? "Hide Ori: ON" : "Hide Ori: OFF");
+        m_hideToggleBg->setColor(m_hideOri ? ccColor3B{58, 102, 162} : ccColor3B{52, 56, 74});
+
         m_previewThemeLbl->setString(theme.fullName);
         m_previewPatternLbl->setString(kPatternFull[patIdx]);
 
-        // Redraw live mini preview
+        // Redraw live preview: L-Block + Slope + Spike + Saw
         m_previewCanvas->removeAllChildren();
         m_previewCanvas->addChild(makeRectNode(0.f, 0.f, 120.f, 96.f, theme.bg), 0);
-        m_previewCanvas->addChild(makeRectNode(0.f, 0.f, 120.f, 10.f, theme.ground2), 1);
-        m_previewCanvas->addChild(makeRectNode(0.f, 10.f, 120.f, 12.f, theme.ground1), 1);
-        m_previewCanvas->addChild(makeRectNode(0.f, 21.f, 120.f, 1.5f, theme.line), 2);
+        m_previewCanvas->addChild(makeRectNode(0.f, 0.f, 120.f, 9.f, theme.ground2), 1);
+        m_previewCanvas->addChild(makeRectNode(0.f, 9.f, 120.f, 11.f, theme.ground1), 1);
+        m_previewCanvas->addChild(makeRectNode(0.f, 20.f, 120.f, 1.5f, theme.line), 2);
 
-        // Struktur L-shape 3 blok tersambung + 1 blok melayang
-        const float sz = 25.f;
-        drawMiniBlock(m_previewCanvas, 14.f, 22.f, sz, true, true, false, true, true, theme);
-        drawMiniBlock(m_previewCanvas, 14.f + sz, 22.f, sz, false, true, true, false, false, theme);
-        drawMiniBlock(m_previewCanvas, 14.f, 22.f + sz, sz, false, true, false, false, false, theme);
-        drawMiniBlock(m_previewCanvas, 80.f, 44.f, 24.f, false, false, false, false, true, theme);
+        const float sz = 20.f;
+        drawMiniBlock(m_previewCanvas, 10.f, 21.5f, sz, true, true, false, true, true, theme);
+        drawMiniBlock(m_previewCanvas, 10.f, 41.5f, sz, false, true, false, false, false, theme);
+        drawMiniBlock(m_previewCanvas, 30.f, 21.5f, sz, false, true, true, true, false, theme);
+        drawMiniSlopeRightDesc(m_previewCanvas, 50.f, 21.5f, sz, theme);
+        drawMiniSpike(m_previewCanvas, 20.f, 61.5f, 18.f, theme);
+        drawMiniSpike(m_previewCanvas, 84.f, 21.5f, 18.f, theme);
+        drawMiniSaw(m_previewCanvas, 92.f, 68.f, 15.f, theme);
     }
 
     void onSelectPattern(CCObject* sender) {
@@ -843,32 +1190,46 @@ protected:
         this->refreshUI();
     }
 
+    void onToggleHideOri(CCObject*) {
+        m_hideOri = !m_hideOri;
+        this->refreshUI();
+    }
+
     void onApplyDeco(CCObject*) {
         if (!m_editorUI || !m_editorUI->m_editorLayer) return;
 
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("Vox Auto Deco", "Seleksi dulu blok layout yang mau didekorasi di editor!", "OK")->show();
+            FLAlertLayer::create("Vox Auto Deco", "Seleksi dulu blok, spike, saw, atau slope yang mau didekorasi!", "OK")->show();
             return;
         }
 
-        int solidCount = 0;
+        DecoCounts counts;
         std::string decoStr = buildAutoDecoString(
             selected, m_pattern, m_themeIdx, m_editorUI->m_editorLayer,
-            m_autoColor, m_addShadow, solidCount
+            m_autoColor, m_addShadow, m_hideOri, counts
         );
 
         if (!decoStr.empty()) {
             m_editorUI->deselectAll();
             m_editorUI->pasteObjects(decoStr, false, false);
-            Notification::create(
-                fmt::format("{} blok • {} ({})", solidCount, kPatternShort[static_cast<int>(m_pattern)], kThemes[m_themeIdx].shortName),
-                NotificationIcon::Success
-            )->show();
+
+            std::string summary;
+            auto pushPart = [&](int n, const char* label) {
+                if (n <= 0) return;
+                if (!summary.empty()) summary += " • ";
+                summary += fmt::format("{} {}", n, label);
+            };
+            pushPart(counts.blocks, "blok");
+            pushPart(counts.spikes, "spike");
+            pushPart(counts.saws, "saw");
+            pushPart(counts.slopes, "slope");
+
+            Notification::create(summary, NotificationIcon::Success)->show();
         } else if (m_autoColor) {
             Notification::create("Palet BG & Ground diupdate!", NotificationIcon::Info)->show();
         } else {
-            FLAlertLayer::create("Vox Auto Deco", "Yang dipilih bukan blok solid (spike/portal dilewati).", "OK")->show();
+            FLAlertLayer::create("Vox Auto Deco", "Objek yang dipilih belum termasuk blok, spike, saw, atau slope.", "OK")->show();
         }
         this->onClose(nullptr);
     }
