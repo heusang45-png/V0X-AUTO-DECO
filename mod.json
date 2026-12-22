@@ -1,0 +1,14 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"android": "2.2091"
+	},
+	"id": "vox.auto-deco",
+	"name": "Vox Auto Deco",
+	"version": "v1.0.0",
+	"developer": "V0X13",
+	"description": "Free one-click Auto Deco mod for Geometry Dash editor.",
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.3"
+	}
+}
