@@ -13,6 +13,7 @@
 
 using namespace geode::prelude;
 
+static constexpr float kPi = 3.14159265f;
 static constexpr float kDegToRad = 0.0174532925f;
 static constexpr float kRadToDeg = 57.2957795f;
 
@@ -650,58 +651,82 @@ static void appendSawDeco(
     out += makeRotateTrigger(trigX, tr.cy + 12.f, targetG, centerG, spins, 300.f);
 }
 
+// Gargantua-style smooth black hole: round event horizon, photon ring, lensing arches, tilted front/back accretion disk
 static void appendBlackHole(
     std::string& out, float cx, float cy, float radius,
     GroupAllocator& ga, float trigXBase
 ) {
     int moveG = ga.alloc();
-    int outerTarget = ga.alloc();
-    int outerCenter = ga.alloc();
-    int innerTarget = ga.alloc();
-    int innerCenter = ga.alloc();
+    std::string grp = fmt::format("99.{}", moveG);
+    const char* gp = grp.c_str();
 
-    std::string gMoveOnly = fmt::format("99.{}", moveG);
-    std::string gOuter = fmt::format("99.{}.{}", moveG, outerTarget);
-    std::string gOuterPivot = fmt::format("99.{}.{}.{}", moveG, outerTarget, outerCenter);
-    std::string gInner = fmt::format("99.{}.{}", moveG, innerTarget);
-    std::string gInnerPivot = fmt::format("99.{}.{}.{}", moveG, innerTarget, innerCenter);
+    const float tiltRad = -8.f * kDegToRad;
+    const float tc = std::cos(tiltRad);
+    const float ts = std::sin(tiltRad);
 
-    for (int i = 0; i < 2; ++i)
-        out += makeWorldRect(cx, cy, radius * 2.55f, radius * 2.55f, i * 45.f, -3, -50, 10, gMoveOnly.c_str());
-    for (int i = 0; i < 3; ++i)
-        out += makeWorldRect(cx, cy, radius * 1.95f, radius * 1.95f, i * 30.f, -3, -48, 6, gMoveOnly.c_str());
-    out += makeWorldRect(cx, cy, radius * 3.1f, radius * 0.14f, -12.f, -3, -47, 10, gMoveOnly.c_str());
-    out += makeWorldRect(cx, cy, radius * 2.3f, radius * 0.05f, -12.f, -3, -46, 7, gMoveOnly.c_str());
+    auto putEllipseSeg = [&](float rx, float ry, float tRad, float dt, float thick, int zOrd, int ch, float mulLen = 1.15f) {
+        float px = rx * std::cos(tRad);
+        float py = ry * std::sin(tRad);
+        float dx = -rx * std::sin(tRad);
+        float dy = ry * std::cos(tRad);
+        float wx = cx + px * tc + py * ts;
+        float wy = cy - px * ts + py * tc;
+        float tx = dx * tc + dy * ts;
+        float ty = -dx * ts + dy * tc;
+        float segLen = std::hypot(tx, ty) * dt * mulLen;
+        float rot = std::atan2(-ty, tx) * kRadToDeg;
+        out += makeWorldRect(wx, wy, segLen, thick, rot, -3, zOrd, ch, gp);
+    };
 
-    for (int i = 0; i < 8; ++i) {
-        float ang = i * 45.f;
-        float rad = ang * kDegToRad;
-        float dist = radius * (1.28f + ((i & 1) ? 0.16f : 0.f));
-        float px = cx + std::cos(rad) * dist;
-        float py = cy + std::sin(rad) * dist;
-        float sz = radius * ((i & 1) ? 0.12f : 0.18f);
-        out += makeWorldRect(px, py, sz * 1.9f, sz * 0.42f, ang + 90.f, -3, -42, (i & 1) ? 4 : 3, gOuter.c_str());
-        out += makeWorldRect(px, py, sz * 2.5f, sz * 0.85f, ang + 90.f, -3, -43, 6, gOuter.c_str());
+    auto putSmoothDisc = [&](float r, int slices, int zOrd, int ch) {
+        float halfStep = kPi / (2.f * static_cast<float>(slices));
+        float w = 2.f * r * std::cos(halfStep);
+        float h = 2.f * r * std::sin(halfStep) * 1.03f;
+        float degStep = 180.f / static_cast<float>(slices);
+        for (int i = 0; i < slices; ++i)
+            out += makeWorldRect(cx, cy, w, h, i * degStep, -3, zOrd, ch, gp);
+    };
+
+    // 1. Ambient outer glow halo
+    putSmoothDisc(radius * 2.10f, 10, -52, 10);
+    putSmoothDisc(radius * 1.55f, 12, -50, 6);
+
+    // 2. Gravitational lensing arches (halo curving above & below event horizon)
+    const int ringSegs = 28;
+    const float ringDt = (2.f * kPi) / static_cast<float>(ringSegs);
+    for (int i = 0; i < ringSegs; ++i) {
+        float t = i * ringDt;
+        putEllipseSeg(radius * 1.06f, radius * 1.22f, t, ringDt, radius * 0.34f, -38, 6, 1.12f);
+        putEllipseSeg(radius * 1.16f, radius * 1.30f, t, ringDt, radius * 0.026f, -36, 3, 1.20f);
+        putEllipseSeg(radius * 0.98f, radius * 1.12f, t, ringDt, radius * 0.16f, -34, 7, 1.12f);
+        putEllipseSeg(radius * 0.94f, radius * 1.06f, t, ringDt, radius * 0.062f, -32, 4, 1.22f);
+        putEllipseSeg(radius * 0.94f, radius * 1.06f, t, ringDt, radius * 0.030f, -31, 17, 1.22f);
     }
-    for (int i = 0; i < 3; ++i)
-        out += makeWorldRect(cx, cy, radius * 1.56f, radius * 1.56f, i * 30.f, -3, -44, 10, gOuter.c_str());
-    out += makeWorldRect(cx, cy, 4.f, 4.f, 0.f, -3, -45, 11, gOuterPivot.c_str());
 
-    for (int i = 0; i < 4; ++i)
-        out += makeWorldRect(cx, cy, radius * 1.38f, radius * 0.16f, i * 45.f, -3, -34, (i & 1) ? 7 : 3, gInner.c_str());
-    for (int i = 0; i < 3; ++i)
-        out += makeWorldRect(cx, cy, radius * 1.06f, radius * 1.06f, i * 30.f, -3, -32, 7, gInner.c_str());
-    out += makeWorldRect(cx, cy, 4.f, 4.f, 45.f, -3, -35, 11, gInnerPivot.c_str());
+    // 3. Tilted accretion disk (back half behind sphere, front half sweeping in front)
+    const int diskSegs = 36;
+    const float diskDt = (2.f * kPi) / static_cast<float>(diskSegs);
+    for (int i = 0; i < diskSegs; ++i) {
+        float t = (static_cast<float>(i) + 0.5f) * diskDt;
+        bool front = (std::sin(t) < 0.f);
+        float ds = front ? 1.16f : 0.92f;
+        putEllipseSeg(radius * 2.75f, radius * 0.44f, t, diskDt, radius * 0.44f * ds, front ? -18 : -46, 6, 1.12f);
+        putEllipseSeg(radius * 2.40f, radius * 0.36f, t, diskDt, radius * 0.24f * ds, front ? -16 : -44, 7, 1.12f);
+        putEllipseSeg(radius * 2.15f, radius * 0.30f, t, diskDt, radius * 0.11f * ds, front ? -14 : -42, 4, 1.22f);
+        putEllipseSeg(radius * 1.98f, radius * 0.25f, t, diskDt, radius * 0.052f * ds, front ? -12 : -40, 17, 1.22f);
+    }
 
-    for (int i = 0; i < 3; ++i)
-        out += makeWorldRect(cx, cy, radius * 0.86f, radius * 0.86f, i * 30.f, -3, -26, 4, gMoveOnly.c_str());
-    for (int i = 0; i < 3; ++i)
-        out += makeWorldRect(cx, cy, radius * 0.78f, radius * 0.78f, i * 30.f, -3, -22, 11, gMoveOnly.c_str());
+    // 4. Pitch-black round event horizon (32-gon) & razor-thin photon ring
+    putSmoothDisc(radius * 0.80f, 16, -24, 11);
+    const int photonSegs = 24;
+    const float photonDt = (2.f * kPi) / static_cast<float>(photonSegs);
+    for (int i = 0; i < photonSegs; ++i) {
+        float t = i * photonDt;
+        putEllipseSeg(radius * 0.82f, radius * 0.84f, t, photonDt, radius * 0.046f, -22, 4, 1.22f);
+        putEllipseSeg(radius * 0.82f, radius * 0.84f, t, photonDt, radius * 0.022f, -21, 17, 1.22f);
+    }
 
-    float tx = std::max(0.f, trigXBase);
-    out += makeRotateTrigger(tx, cy + 40.f, outerTarget, outerCenter, 54, 300.f);
-    out += makeRotateTrigger(tx, cy + 68.f, innerTarget, innerCenter, -125, 300.f);
-    out += makeMoveTrigger(tx, cy + 96.f, moveG, 0.f, 26.f, 6.5f, 1);
+    out += makeMoveTrigger(std::max(0.f, trigXBase), cy + 72.f, moveG, 0.f, 18.f, 6.5f, 1);
 }
 
 static void appendSwimmingFish(
@@ -878,7 +903,7 @@ static std::string buildAutoDecoString(
     bool isAquatic = theme.isAquatic || spawnFish;
 
     std::string result;
-    result.reserve(20480);
+    result.reserve(24576);
 
     int colorTrigIdx = 0;
     auto pushColorChannel = [&](int ch, ccColor3B col, bool blending, float opacity = 1.f) {
@@ -889,6 +914,7 @@ static std::string buildAutoDecoString(
     if (applyBG && editorLayer) {
         ccColor3B glowOuter = blendColor(theme.accent, theme.trim, 0.35f);
         ccColor3B glowInner = blendColor(theme.accent, {255, 255, 255}, 0.35f);
+        ccColor3B hotCore = blendColor(theme.accent, {255, 255, 255}, 0.78f);
         ccColor3B bgEnergy = (theme.isDark || isAquatic)
             ? blendColor(theme.accent, theme.fishAlt, 0.35f)
             : ccColor3B{255, 255, 255};
@@ -904,6 +930,7 @@ static std::string buildAutoDecoString(
         pushColorChannel(9, theme.fishAlt, false, 1.f);
         pushColorChannel(10, bgEnergy, true, theme.isDark ? 0.13f : 0.09f);
         pushColorChannel(11, {0, 0, 0}, false, 1.f);
+        pushColorChannel(17, hotCore, false, 1.f);
 
         pushColorChannel(1000, theme.bg, false, 1.f);
         pushColorChannel(12, blendColor(theme.bg, theme.bgTop, 0.20f), false, 1.f);
@@ -982,13 +1009,13 @@ static std::string buildAutoDecoString(
 
     if (spawnBH) {
         float spanW = maxX - minX;
-        int bhCount = (spanW < 650.f) ? 1 : ((spanW < 1300.f) ? 2 : 3);
-        float centerY = std::max(165.f, (minY + maxY) * 0.5f + 58.f);
-        float radius = (bhCount == 1) ? 72.f : 64.f;
+        int bhCount = (spanW < 900.f) ? 1 : ((spanW < 1800.f) ? 2 : 3);
+        float centerY = std::max(175.f, (minY + maxY) * 0.5f + 68.f);
+        float radius = (bhCount == 1) ? 74.f : 64.f;
         for (int i = 0; i < bhCount; ++i) {
             float t = (bhCount == 1) ? 0.5f : (static_cast<float>(i) + 0.5f) / static_cast<float>(bhCount);
             float bhX = minX + spanW * t;
-            float bhY = centerY + ((i & 1) ? -20.f : 16.f);
+            float bhY = centerY + ((i & 1) ? -22.f : 18.f);
             appendBlackHole(result, bhX, bhY, radius, ga, bhX - 420.f);
         }
         counts.blackHoles = bhCount;
@@ -1373,14 +1400,14 @@ protected:
         if (m_bgSprite) {
             m_bgSprite->setColor({18, 20, 32});
         }
-        this->setTitle("Vox Auto Deco v6.1");
+        this->setTitle("Vox Auto Deco v6.2");
 
         auto size = m_mainLayer->getContentSize();
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
         m_mainLayer->addChild(menu, 10);
 
-        auto sub = CCLabelBMFont::create("Blok | Spike | Saw Mutar | Slope | Fish | Black Hole | BG", "chatFont.fnt");
+        auto sub = CCLabelBMFont::create("Blok | Spike | Saw Mutar | Slope | Fish | Gargantua BH | BG", "chatFont.fnt");
         sub->setScale(0.45f);
         sub->setColor({168, 182, 214});
         sub->setPosition({size.width * 0.5f, 250.f});
@@ -1813,30 +1840,60 @@ protected:
         bhRoot->setPosition({cx, cy});
         parent->addChild(bhRoot, 2);
 
-        for (int i = 0; i < 2; ++i)
-            bhRoot->addChild(makeRotRectNode(0.f, 0.f, r * 2.4f, r * 2.4f, i * 45.f, t.accent, 38), 0);
-        auto outer = CCNode::create();
-        outer->setContentSize({0.f, 0.f});
-        for (int i = 0; i < 6; ++i) {
-            float ang = i * 60.f;
-            float rad = ang * kDegToRad;
-            outer->addChild(makeRotRectNode(std::cos(rad) * r * 1.32f, std::sin(rad) * r * 1.32f, r * 0.55f, r * 0.18f, ang + 90.f, (i & 1) ? t.accent : t.trim), 1);
+        auto tiltNode = CCNode::create();
+        tiltNode->setPosition({0.f, 0.f});
+        tiltNode->setRotation(-8.f);
+        bhRoot->addChild(tiltNode, 0);
+
+        ccColor3B hotCore = blendColor(t.accent, {255, 255, 255}, 0.78f);
+
+        auto putDisc = [&](float rad, int slices, int z, ccColor3B col, GLubyte op) {
+            float halfStep = kPi / (2.f * static_cast<float>(slices));
+            float w = 2.f * rad * std::cos(halfStep);
+            float h = 2.f * rad * std::sin(halfStep) * 1.05f;
+            float stepDeg = 180.f / static_cast<float>(slices);
+            for (int i = 0; i < slices; ++i)
+                tiltNode->addChild(makeRotRectNode(0.f, 0.f, w, h, i * stepDeg, col, op), z);
+        };
+
+        auto putSeg = [&](float rx, float ry, float tRad, float dt, float thick, int z, ccColor3B col, GLubyte op) {
+            float px = rx * std::cos(tRad), py = ry * std::sin(tRad);
+            float dx = -rx * std::sin(tRad), dy = ry * std::cos(tRad);
+            float len = std::hypot(dx, dy) * dt * 1.18f;
+            float rot = std::atan2(-dy, dx) * kRadToDeg;
+            tiltNode->addChild(makeRotRectNode(px, py, len, thick, rot, col, op), z);
+        };
+
+        putDisc(r * 1.85f, 8, 0, t.accent, 34);
+        putDisc(r * 1.40f, 10, 1, t.trim, 58);
+
+        const int ringSegs = 20;
+        const float ringDt = (2.f * kPi) / static_cast<float>(ringSegs);
+        for (int i = 0; i < ringSegs; ++i) {
+            float ang = i * ringDt;
+            putSeg(r * 1.02f, r * 1.16f, ang, ringDt, r * 0.24f, 3, t.trim, 120);
+            putSeg(r * 0.94f, r * 1.07f, ang, ringDt, r * 0.08f, 4, hotCore, 235);
         }
-        bhRoot->addChild(outer, 2);
-        outer->runAction(CCRepeatForever::create(CCRotateBy::create(7.0f, 360.f)));
 
-        auto inner = CCNode::create();
-        inner->setContentSize({0.f, 0.f});
-        for (int i = 0; i < 3; ++i)
-            inner->addChild(makeRotRectNode(0.f, 0.f, r * 1.48f, r * 0.18f, i * 60.f, t.accent, 190), 1);
-        bhRoot->addChild(inner, 3);
-        inner->runAction(CCRepeatForever::create(CCRotateBy::create(3.2f, -360.f)));
+        const int diskSegs = 24;
+        const float diskDt = (2.f * kPi) / static_cast<float>(diskSegs);
+        for (int i = 0; i < diskSegs; ++i) {
+            float ang = (static_cast<float>(i) + 0.5f) * diskDt;
+            bool front = (std::sin(ang) < 0.f);
+            float ds = front ? 1.15f : 0.90f;
+            putSeg(r * 2.55f, r * 0.42f, ang, diskDt, r * 0.36f * ds, front ? 7 : 2, t.trim, 110);
+            putSeg(r * 2.15f, r * 0.31f, ang, diskDt, r * 0.14f * ds, front ? 8 : 2, t.accent, 210);
+            putSeg(r * 1.96f, r * 0.26f, ang, diskDt, r * 0.06f * ds, front ? 9 : 2, hotCore, 245);
+        }
 
-        for (int i = 0; i < 3; ++i) bhRoot->addChild(makeRotRectNode(0.f, 0.f, r * 0.90f, r * 0.90f, i * 30.f, t.accent), 4);
-        for (int i = 0; i < 3; ++i) bhRoot->addChild(makeRotRectNode(0.f, 0.f, r * 0.78f, r * 0.78f, i * 30.f, {0, 0, 0}), 5);
+        putDisc(r * 0.80f, 12, 5, {0, 0, 0}, 255);
+        for (int i = 0; i < ringSegs; ++i) {
+            float ang = i * ringDt;
+            putSeg(r * 0.82f, r * 0.84f, ang, ringDt, r * 0.04f, 6, hotCore, 240);
+        }
 
         bhRoot->runAction(CCRepeatForever::create(
-            CCSequence::create(CCMoveBy::create(1.8f, {0.f, 4.f}), CCMoveBy::create(1.8f, {0.f, -4.f}), nullptr)
+            CCSequence::create(CCMoveBy::create(1.8f, {0.f, 3.5f}), CCMoveBy::create(1.8f, {0.f, -3.5f}), nullptr)
         ));
     }
 
@@ -1897,10 +1954,10 @@ protected:
         }
 
         if (spawnBH) {
-            drawMiniBlackHole(m_previewCanvas, 58.f, 88.f, 13.f, theme);
+            drawMiniBlackHole(m_previewCanvas, 58.f, 88.f, 12.f, theme);
         }
         if (spawnFish) {
-            drawMiniFish(m_previewCanvas, 48.f, spawnBH ? 64.f : 86.f, 22.f, true, 0, theme);
+            drawMiniFish(m_previewCanvas, 48.f, spawnBH ? 62.f : 86.f, 22.f, true, 0, theme);
             drawMiniFish(m_previewCanvas, 78.f, spawnBH ? 104.f : 102.f, 17.f, false, 1, theme);
         }
 
