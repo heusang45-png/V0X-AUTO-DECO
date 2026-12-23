@@ -211,9 +211,11 @@ static int findNextFreeGroupID(LevelEditorLayer* editorLayer) {
         for (auto* obj : CCArrayExt<GameObject*>(editorLayer->m_objects)) {
             if (!obj) continue;
             if (++checked > 3500) break;
-            gd::string gs = obj->getSaveString(editorLayer);
-            int g = parseMaxGroupInSaveStr(gs.c_str());
-            if (g > maxUsed) maxUsed = g;
+            auto gs = obj->getSaveString(editorLayer);
+            if (!gs.empty()) {
+                int g = parseMaxGroupInSaveStr(gs.c_str());
+                if (g > maxUsed) maxUsed = g;
+            }
         }
     }
     int next = maxUsed + 1;
@@ -372,7 +374,6 @@ static void appendSpikeDeco(
             (pattern == DecoPattern::Cosmic && (i % 4 == 2))) {
             col = 2;
         } else if (pattern == DecoPattern::Fish) {
-            // Belang sirip clownfish / koi di tengah spike
             if (t >= 0.34f && t <= 0.50f) col = 4;
             else if (t >= 0.28f && t < 0.34f) col = 2;
         } else if (pattern == DecoPattern::Reef && t >= 0.64f) {
@@ -592,7 +593,6 @@ static void appendSawDeco(
         for (int i = 0; i < 3; ++i)
             out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 3, 24, 1, 0.f, 0.f, gp);
     } else if (pattern == DecoPattern::Fish) {
-        // Sirip bintang laut + mata ikan berputar
         for (int i = 0; i < 2; ++i)
             out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 45.f, 3, 24, 8, 0.f, 0.f, gp);
         for (int i = 0; i < 2; ++i)
@@ -601,7 +601,6 @@ static void appendSawDeco(
             out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.62f, outerSq * 0.62f, i * 45.f, 3, 26, 9, 0.f, 0.f, gp);
         out += makeOrientedRect(tr, 0.f, 0.f, outerSq * 0.36f, outerSq * 0.36f, 0.f, 3, 27, 4, 0.f, 0.f, gp);
     } else if (pattern == DecoPattern::Reef) {
-        // Sand-dollar / terumbu 12-kelopak
         for (int i = 0; i < 3; ++i)
             out += makeOrientedRect(tr, 0.f, 0.f, outerSq, outerSq, i * 30.f, 3, 24, 3, 0.f, 0.f, gp);
         for (int i = 0; i < 3; ++i)
@@ -710,7 +709,6 @@ static void appendSwimmingFish(
     bool facingRight, int variant, bool addGlow,
     GroupAllocator& ga, float trigXBase
 ) {
-    // variant: 0 = Clown/Tropical, 1 = Betta/Cupang (ekor kipas lebar), 2 = Koi bertotol
     float u = size / 36.f;
     int swimG = ga.alloc();
     int bubG = ga.alloc();
@@ -723,15 +721,12 @@ static void appendSwimmingFish(
         out += makeFishPart(cx, cy, 0.f, 0.f, 44.f * u, 24.f * u, 0.f, facingRight, -44, 10, gp);
     }
 
-    // Ekor (Tail fin)
     if (variant == 1) {
-        // Betta / Cupang sweeping veil tail
         out += makeFishPart(cx, cy, -23.f * u, 7.2f * u, 16.f * u, 7.2f * u, -26.f, facingRight, -42, 8, gp);
         out += makeFishPart(cx, cy, -25.f * u, 0.f, 18.f * u, 8.2f * u, 0.f, facingRight, -41, 9, gp);
         out += makeFishPart(cx, cy, -23.f * u, -7.2f * u, 16.f * u, 7.2f * u, 26.f, facingRight, -42, 8, gp);
         out += makeFishPart(cx, cy, -3.f * u, 11.2f * u, 15.f * u, 6.5f * u, -16.f, facingRight, -41, 9, gp);
     } else {
-        // Forked clean tail (Clown / Koi)
         out += makeFishPart(cx, cy, -20.5f * u, 5.0f * u, 12.5f * u, 5.2f * u, -28.f, facingRight, -42, 8, gp);
         out += makeFishPart(cx, cy, -20.5f * u, -5.0f * u, 12.5f * u, 5.2f * u, 28.f, facingRight, -42, 8, gp);
         out += makeFishPart(cx, cy, -23.f * u, 6.4f * u, 4.5f * u, 4.5f * u, -28.f, facingRight, -41, 9, gp);
@@ -739,40 +734,31 @@ static void appendSwimmingFish(
         out += makeFishPart(cx, cy, -2.f * u, 9.8f * u, 11.5f * u, 4.6f * u, -14.f, facingRight, -42, 9, gp);
     }
 
-    // Sirip perut kecil
     out += makeFishPart(cx, cy, -2.f * u, -8.8f * u, 7.8f * u, 3.4f * u, 22.f, facingRight, -42, 9, gp);
 
-    // Badan streamline (Ch 8)
     out += makeFishPart(cx, cy, 0.f, 0.f, 22.f * u, 15.f * u, 0.f, facingRight, -40, 8, gp);
     out += makeFishPart(cx, cy, 0.f, 6.2f * u, 13.f * u, 5.5f * u, 0.f, facingRight, -40, 8, gp);
     out += makeFishPart(cx, cy, 0.f, -6.2f * u, 13.f * u, 5.5f * u, 0.f, facingRight, -40, 8, gp);
     out += makeFishPart(cx, cy, 10.5f * u, 0.f, 10.6f * u, 10.6f * u, 45.f, facingRight, -40, 8, gp);
     out += makeFishPart(cx, cy, -10.5f * u, 0.f, 10.6f * u, 10.6f * u, 45.f, facingRight, -40, 8, gp);
 
-    // Corak khas tiap jenis ikan
     if (variant == 0) {
-        // Belang Clownfish / Tropical
         out += makeFishPart(cx, cy, -0.5f * u, 0.f, 3.8f * u, 15.6f * u, 0.f, facingRight, -39, 9, gp);
         out += makeFishPart(cx, cy, 6.8f * u, 0.f, 2.6f * u, 12.2f * u, 0.f, facingRight, -39, 9, gp);
     } else if (variant == 2) {
-        // Totol Koi + perut putih
         out += makeFishPart(cx, cy, -2.5f * u, -4.6f * u, 14.f * u, 5.2f * u, 0.f, facingRight, -39, 9, gp);
         out += makeFishPart(cx, cy, -4.5f * u, 2.6f * u, 5.4f * u, 5.4f * u, 45.f, facingRight, -38, 11, gp);
         out += makeFishPart(cx, cy, 3.0f * u, 3.8f * u, 3.4f * u, 3.4f * u, 45.f, facingRight, -38, 11, gp);
     } else {
-        // Betta shimmer line
         out += makeFishPart(cx, cy, -1.f * u, 0.f, 16.f * u, 2.2f * u, -6.f, facingRight, -39, 9, gp);
     }
 
-    // Mata tajam
     out += makeFishPart(cx, cy, 11.0f * u, 2.2f * u, 3.8f * u, 3.8f * u, 45.f, facingRight, -37, 9, gp);
     out += makeFishPart(cx, cy, 11.7f * u, 2.2f * u, 2.0f * u, 2.0f * u, 45.f, facingRight, -36, 11, gp);
 
-    // 2 gelembung naik di depan moncong ikan
     out += makeFishPart(cx, cy, 20.5f * u, 5.5f * u, 3.4f * u, 3.4f * u, 45.f, facingRight, -38, 9, bgp);
     out += makeFishPart(cx, cy, 24.5f * u, 10.5f * u, 2.2f * u, 2.2f * u, 45.f, facingRight, -38, 9, bgp);
 
-    // Triggers gerak halus
     float tx = std::max(0.f, trigXBase);
     float swimDX = facingRight ? 185.f : -140.f;
     float swimDY = (variant == 1) ? 14.f : ((variant == 2) ? -12.f : 8.f);
@@ -805,18 +791,15 @@ static void appendAccurateBackground(
     float stepX = bgW / static_cast<float>(spanCount);
 
     if (isAquatic) {
-        // Cahaya permukaan air (caustic rays) + siluet rumput laut (kelp) + gelembung naik halus
         for (int i = 0; i < spanCount; ++i) {
             float px = bgX0 + (i + 0.5f) * stepX;
             if (i % 2 == 0) {
                 float rayAng = (i % 4 == 0) ? 14.f : 9.f;
                 out += makeWorldRect(px, bgY0 + bgH * 0.52f, 38.f, bgH * 1.35f, rayAng, -3, -74, 10);
             }
-            // Minimalist geometric kelp / seaweed silhouette di dasar
             float kh = 52.f + ((i * 53) % 68);
             out += makeWorldRect(px - 22.f, bgY0 + kh * 0.5f, 11.f, kh, 6.f, -3, -72, 12);
             out += makeWorldRect(px - 10.f, bgY0 + kh * 0.35f, 8.f, kh * 0.72f, -8.f, -3, -72, 13);
-            // Ambient underwater bubbles
             float bx = px + ((i * 47) % 100) - 50.f;
             float by = bgY0 + 60.f + ((i * 83) % 175);
             out += makeWorldRect(bx, by, 4.2f, 4.2f, 45.f, -3, -64, 9);
@@ -1233,7 +1216,6 @@ static std::string buildAutoDecoString(
                 }
                 break;
             case DecoPattern::Fish: {
-                // Overlapping chevron fish scales strictly inside block bounds
                 result += makeDiamondLocal(b.x, b.y, b.rot, b.sx, b.sy, -7.2f, -5.2f, 9.0f, 3, 12, 3);
                 result += makeDiamondLocal(b.x, b.y, b.rot, b.sx, b.sy, -7.2f, -3.5f, 8.4f, 3, 13, checker ? 1 : 2);
                 result += makeDiamondLocal(b.x, b.y, b.rot, b.sx, b.sy, 7.2f, -5.2f, 9.0f, 3, 12, 3);
@@ -1253,7 +1235,6 @@ static std::string buildAutoDecoString(
                 break;
             }
             case DecoPattern::Reef: {
-                // Terumbu karang & buih gelembung bersih
                 float px0 = hasLeft ? -15.45f : -11.4f;
                 float px1 = hasRight ? 15.45f : 11.4f;
                 float py0 = hasBottom ? -15.45f : -11.4f;
@@ -1360,7 +1341,7 @@ class AutoDecoPopup : public geode::Popup {
 protected:
     EditorUI* m_editorUI = nullptr;
     DecoPattern m_pattern = DecoPattern::Fish;
-    int m_themeIdx = 12; // Default langsung ke tema Koi biar langsung kelihatan!
+    int m_themeIdx = 12;
     bool m_applyBG = true;
     bool m_addGlow = true;
     bool m_addShadow = false;
@@ -1392,14 +1373,14 @@ protected:
         if (m_bgSprite) {
             m_bgSprite->setColor({18, 20, 32});
         }
-        this->setTitle("Vox Auto Deco v6");
+        this->setTitle("Vox Auto Deco v6.1");
 
         auto size = m_mainLayer->getContentSize();
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
         m_mainLayer->addChild(menu, 10);
 
-        auto sub = CCLabelBMFont::create("Blok • Spike • Saw Mutar • Slope • Fish • Black Hole • BG", "chatFont.fnt");
+        auto sub = CCLabelBMFont::create("Blok | Spike | Saw Mutar | Slope | Fish | Black Hole | BG", "chatFont.fnt");
         sub->setScale(0.45f);
         sub->setColor({168, 182, 214});
         sub->setPosition({size.width * 0.5f, 250.f});
@@ -1415,7 +1396,6 @@ protected:
         lblPat->setPosition({16.f, 228.f});
         m_mainLayer->addChild(lblPat);
 
-        // 3x4 Pattern grid
         const float patXs[4] = {49.f, 121.f, 193.f, 265.f};
         const float patYs[3] = {211.f, 187.5f, 164.f};
         for (int i = 0; i < 12; ++i) {
@@ -1458,7 +1438,6 @@ protected:
         lblCol->setPosition({16.f, 144.f});
         m_mainLayer->addChild(lblCol);
 
-        // 4x4 Theme grid
         const float colXs[4] = {49.f, 121.f, 193.f, 265.f};
         const float colYs[4] = {126.f, 101.5f, 77.f, 52.5f};
         for (int i = 0; i < 16; ++i) {
@@ -1480,7 +1459,6 @@ protected:
             bg->setPosition({w * 0.5f, h * 0.5f});
             card->addChild(bg, 1);
 
-            // 3 Swatch mini bars: BG | Block | Fish/Accent
             card->addChild(makeRectNode(6.f, 10.5f, 17.5f, 7.f, kThemes[i].bg), 2);
             card->addChild(makeRectNode(24.25f, 10.5f, 17.5f, 7.f, kThemes[i].block), 2);
             card->addChild(makeRectNode(42.5f, 10.5f, 17.5f, 7.f, kThemes[i].isAquatic ? kThemes[i].fishMain : kThemes[i].accent), 2);
@@ -1499,7 +1477,6 @@ protected:
             menu->addChild(btn);
         }
 
-        // Right Column: Live Animated Preview Card
         auto previewPanel = makeRoundedPanel(140.f, 186.f, {26, 29, 44}, 248, {68, 76, 112}, 220, 1.5f);
         previewPanel->setPosition({382.f, 135.f});
         m_mainLayer->addChild(previewPanel);
@@ -1526,7 +1503,6 @@ protected:
         m_previewPatternLbl->setPosition({70.f, 15.f});
         previewPanel->addChild(m_previewPatternLbl, 3);
 
-        // Bottom Bar Toggles (6 LED pills) + Apply Button
         auto makeToggleBtn = [&](float cx, const char* txt, SEL_MenuHandler cb, ToggleRefs& ref) {
             float w = 44.f, h = 24.f;
             auto node = CCNode::create();
@@ -1979,7 +1955,7 @@ protected:
             std::string summary;
             auto pushPart = [&](int n, const char* label) {
                 if (n <= 0) return;
-                if (!summary.empty()) summary += " • ";
+                if (!summary.empty()) summary += " | ";
                 summary += fmt::format("{} {}", n, label);
             };
             pushPart(counts.blocks, "blok");
@@ -1988,7 +1964,7 @@ protected:
             pushPart(counts.slopes, "slope");
             if (counts.fish > 0) pushPart(counts.fish, "ikan");
             if (counts.blackHoles > 0) pushPart(counts.blackHoles, "BH");
-            if (counts.builtBG) summary += summary.empty() ? "BG diupdate" : " • BG";
+            if (counts.builtBG) summary += summary.empty() ? "BG diupdate" : " | BG";
 
             Notification::create(summary, NotificationIcon::Success)->show();
         } else {
