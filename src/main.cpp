@@ -38,7 +38,7 @@ struct ThemePreset30 {
     ccColor3B primary;
     ccColor3B secondary;
     ccColor3B accent;
-    int patternMode; // 0=spark, 1=wave, 2=circuit, 3=neon, 4=void, 5=royal
+    int patternMode;
 };
 
 struct ColorPalette {
@@ -55,7 +55,7 @@ struct VoxConfig {
     DecoStyle style = DecoStyle::MultiNeon;
     LangId lang = LangId::ID;
 
-    int theme30Index = 6; // Default 7 Circuit (sesuai screenshot)
+    int theme30Index = 6; // 7 Circuit
     int objectLimit = 2200;
     int baseLayer = 16;
     float glowBoost = 1.95f;
@@ -69,11 +69,9 @@ struct VoxConfig {
     bool addPulse = true;
     bool autoMatchBG = true;
 
-    // Toggle mandiri Fish & Blackhole
     bool enableFish = true;
     bool enableBlackhole = true;
 
-    // Target toggles
     bool tBlk = true;
     bool t3D  = true;
     bool tFX  = true;
@@ -275,8 +273,11 @@ namespace VoxEngine {
     }
 
     inline void apply(EditorUI* ui, const VoxConfig& cfg) {
-        if (!ui || !ui->m_editorLayer) return;
+        if (!ui) return;
         auto* lel = ui->m_editorLayer;
+        if (!lel) lel = LevelEditorLayer::get();
+        if (!lel) return;
+
         auto* sel = ui->getSelectedObjects();
         if (!sel || sel->count() == 0) return;
 
@@ -316,7 +317,6 @@ namespace VoxEngine {
             bool top   = cfg.continuousBlend && map.count({c.gx, c.gy + 1}) > 0;
             bool bot   = cfg.continuousBlend && map.count({c.gx, c.gy - 1}) > 0;
 
-            // Connected Glow Layer
             if (cfg.tBlk && count < cfg.objectLimit) {
                 int glowId = (cfg.style == DecoStyle::Anathema) ? 1888 : 1753;
                 float gx = pos.x + (right ? grid * 0.5f : 0.f);
@@ -327,7 +327,6 @@ namespace VoxEngine {
                 count++;
             }
 
-            // Pola 30 Tema (nyambung sesuai patternMode)
             if (cfg.tFX && !top && count < cfg.objectLimit) {
                 float rot = 0.f;
                 int patObj = 1752;
@@ -345,7 +344,6 @@ namespace VoxEngine {
                 count++;
             }
 
-            // Style lama + MultiNeon
             if (cfg.style == DecoStyle::ThreeD && cfg.t3D && count < cfg.objectLimit) {
                 auto* d3 = place(lel, 1752, {pos.x + (right ? 0.f : 10.f), pos.y - 10.f}, 0.95f, 0.95f, 0.f);
                 applyVisual(d3, cfg.c2, cfg.glowBoost * 0.8f, 6);
@@ -384,8 +382,8 @@ namespace VoxEngine {
     }
 }
 
-class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
-    VoxConfig& m_cfg;
+class VoxAutoDecoPopup : public geode::Popup<> {
+    VoxConfig* m_cfg = nullptr;
     std::vector<CCNode*> m_pages;
     std::vector<CCMenuItemSpriteExtra*> m_tabs;
     std::vector<CCMenuItemSpriteExtra*> m_styleBtns;
@@ -401,53 +399,86 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         dn->drawPolygon(pts, 4, fill, borderW, border);
     }
 
-    bool setup(VoxConfig& cfg) override {
+    template <typename Fn>
+    CCMenuItemSpriteExtra* makeLambdaBtn(CCNode* sprite, Fn&& fn, int tag = 0) {
+        auto* btn = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(VoxAutoDecoPopup::onLambda));
+        btn->setTag(tag);
+        btn->setUserObject(CCString::create("vox_lambda"));
+        m_callbacks.push_back(std::forward<Fn>(fn));
+        btn->setZOrder(static_cast<int>(m_callbacks.size()) - 1);
+        return btn;
+    }
+
+    std::vector<std::function<void(int)>> m_callbacks;
+
+    void onLambda(CCObject* sender) {
+        auto* item = typeinfo_cast<CCMenuItemSpriteExtra*>(sender);
+        if (!item) return;
+        int idx = item->getZOrder();
+        if (idx >= 0 && idx < static_cast<int>(m_callbacks.size())) {
+            m_callbacks[idx](item->getTag());
+        }
+    }
+
+    bool setup() override {
+        if (!m_cfg) return false;
+        auto& cfg = *m_cfg;
         setTitle("VOX AUTO DECO v10.0");
         auto win = m_mainLayer->getContentSize();
 
         m_panel = CCDrawNode::create();
         m_mainLayer->addChild(m_panel, -1);
 
-        // 4 Tab: Deco | Object Limit | Color | Settings
         auto* tabMenu = CCMenu::create();
         tabMenu->setPosition({0.f, 0.f});
         for (int i = 0; i < 4; ++i) {
-            auto* lbl = CCLabelBMFont::create(VoxData::tabName(static_cast<TabId>(i), m_cfg.lang), "bigFont.fnt");
+            auto* lbl = CCLabelBMFont::create(VoxData::tabName(static_cast<TabId>(i), cfg.lang), "bigFont.fnt");
             lbl->setScale(0.41f);
-            auto* btn = CCMenuItemSpriteExtra::create(lbl, this, menu_selector(VoxAutoDecoPopup::onTab));
-            btn->setTag(i);
+            auto* btn = makeLambdaBtn(lbl, [this](int t) {
+                m_cfg->activeTab = static_cast<TabId>(t);
+                refresh();
+            }, i);
             btn->setPosition({win.width * (0.14f + i * 0.205f), win.height - 46.f});
             tabMenu->addChild(btn);
             m_tabs.push_back(btn);
 
             auto* page = CCNode::create();
-            page->setVisible(i == static_cast<int>(m_cfg.activeTab));
+            page->setVisible(i == static_cast<int>(cfg.activeTab));
             m_mainLayer->addChild(page, 2);
             m_pages.push_back(page);
         }
 
         auto* langLbl = CCLabelBMFont::create("LANG", "bigFont.fnt");
         langLbl->setScale(0.36f);
-        auto* langBtn = CCMenuItemSpriteExtra::create(langLbl, this, menu_selector(VoxAutoDecoPopup::onLang));
+        auto* langBtn = makeLambdaBtn(langLbl, [this](int) {
+            m_cfg->lang = static_cast<LangId>((static_cast<int>(m_cfg->lang) + 1) % 3);
+            for (size_t i = 0; i < m_tabs.size(); ++i) {
+                if (auto* lbl = typeinfo_cast<CCLabelBMFont*>(m_tabs[i]->getNormalImage())) {
+                    lbl->setString(VoxData::tabName(static_cast<TabId>(i), m_cfg->lang));
+                }
+            }
+            refresh();
+        });
         langBtn->setPosition({win.width - 44.f, win.height - 46.f});
         tabMenu->addChild(langBtn);
         m_mainLayer->addChild(tabMenu, 6);
 
-        // TAB 0: DECO (8 Style lama + 30 Themes grid)
+        // TAB 0: 8 Style + 30 Themes + Chips
         auto* styleMenu = CCMenu::create();
         styleMenu->setPosition({win.width * 0.5f, win.height * 0.72f});
         for (int i = 0; i < 8; ++i) {
             auto* lbl = CCLabelBMFont::create(VoxData::styleName(static_cast<DecoStyle>(i)), "bigFont.fnt");
             lbl->setScale(0.33f);
-            auto* btn = CCMenuItemSpriteExtra::create(lbl, this, menu_selector(VoxAutoDecoPopup::onStyle));
-            btn->setTag(i);
+            auto* btn = makeLambdaBtn(lbl, [this](int s) {
+                m_cfg->style = static_cast<DecoStyle>(s);
+                refresh();
+            }, i);
             btn->setPosition({((i % 4) - 1.5f) * 126.f, (i < 4 ? 12.f : -12.f)});
             styleMenu->addChild(btn);
             m_styleBtns.push_back(btn);
         }
         m_pages[0]->addChild(styleMenu);
 
-        // 30 Themes (5 baris x 6 kolom)
         auto* t30Menu = CCMenu::create();
         t30Menu->setPosition({win.width * 0.5f, win.height * 0.52f});
         const auto& t30 = VoxData::themes30();
@@ -455,8 +486,10 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
             std::string tagText = fmt::format("{}.{}", t30[i].id, t30[i].name);
             auto* l = CCLabelBMFont::create(tagText.c_str(), "chatFont.fnt");
             l->setScale(0.46f);
-            auto* b = CCMenuItemSpriteExtra::create(l, this, menu_selector(VoxAutoDecoPopup::onTheme30));
-            b->setTag(static_cast<int>(i));
+            auto* b = makeLambdaBtn(l, [this](int idx) {
+                m_cfg->theme30Index = idx % static_cast<int>(VoxData::themes30().size());
+                refresh();
+            }, static_cast<int>(i));
             int col = static_cast<int>(i) % 6;
             int row = static_cast<int>(i) / 6;
             b->setPosition({(col - 2.5f) * 92.f, (2.f - row) * 16.f});
@@ -465,15 +498,25 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         }
         m_pages[0]->addChild(t30Menu);
 
-        // Chip toggle Fish & B.Hole + Deco
         auto* chipMenu = CCMenu::create();
         chipMenu->setPosition({win.width * 0.5f, win.height * 0.365f});
         const char* chips[8] = {"BLK", "3D", "FX", "FISH", "B.HOLE", "HIDE", "ROT", "PULSE"};
         for (int i = 0; i < 8; ++i) {
             auto* l = CCLabelBMFont::create(chips[i], "chatFont.fnt");
             l->setScale(0.66f);
-            auto* b = CCMenuItemSpriteExtra::create(l, this, menu_selector(VoxAutoDecoPopup::onChip));
-            b->setTag(i);
+            auto* b = makeLambdaBtn(l, [this](int t) {
+                switch (t) {
+                    case 0: m_cfg->tBlk = !m_cfg->tBlk; break;
+                    case 1: m_cfg->t3D = !m_cfg->t3D; break;
+                    case 2: m_cfg->tFX = !m_cfg->tFX; break;
+                    case 3: m_cfg->enableFish = !m_cfg->enableFish; break;
+                    case 4: m_cfg->enableBlackhole = !m_cfg->enableBlackhole; break;
+                    case 5: m_cfg->hideBase = !m_cfg->hideBase; break;
+                    case 6: m_cfg->addRotate = !m_cfg->addRotate; break;
+                    case 7: m_cfg->addPulse = !m_cfg->addPulse; break;
+                }
+                refresh();
+            }, i);
             b->setPosition({(i - 3.5f) * 66.f, 0.f});
             chipMenu->addChild(b);
         }
@@ -492,8 +535,10 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         for (int i = 0; i < 4; ++i) {
             auto* l = CCLabelBMFont::create(sLbl[i], "bigFont.fnt");
             l->setScale(0.45f);
-            auto* b = CCMenuItemSpriteExtra::create(l, this, menu_selector(VoxAutoDecoPopup::onLimit));
-            b->setTag(steps[i]);
+            auto* b = makeLambdaBtn(l, [this](int d) {
+                m_cfg->objectLimit = std::clamp(m_cfg->objectLimit + d, 100, 20000);
+                refresh();
+            }, steps[i]);
             b->setPosition({(i - 1.5f) * 90.f, 0.f});
             limMenu->addChild(b);
         }
@@ -506,8 +551,13 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         for (size_t i = 0; i < pals.size(); ++i) {
             auto* l = CCLabelBMFont::create(pals[i].name, "chatFont.fnt");
             l->setScale(0.82f);
-            auto* b = CCMenuItemSpriteExtra::create(l, this, menu_selector(VoxAutoDecoPopup::onPalette));
-            b->setTag(static_cast<int>(i));
+            auto* b = makeLambdaBtn(l, [this](int idx) {
+                const auto& ps = VoxData::palettes();
+                m_cfg->paletteIdx = idx % static_cast<int>(ps.size());
+                const auto& p = ps[m_cfg->paletteIdx];
+                m_cfg->c1 = p.c1; m_cfg->c2 = p.c2; m_cfg->c3 = p.c3; m_cfg->c4 = p.c4;
+                refresh();
+            }, static_cast<int>(i));
             int col = static_cast<int>(i) % 4;
             int row = static_cast<int>(i) / 4;
             b->setPosition({(col - 1.5f) * 116.f, (0.5f - row) * 34.f});
@@ -523,22 +573,22 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
 
         auto* setMenu = CCMenu::create();
         setMenu->setPosition({win.width * 0.5f, win.height * 0.54f});
-        auto addBtn = [&](const char* txt, SEL_MenuHandler fn, float x, float y) {
+        auto addSet = [&](const char* txt, float x, float y, std::function<void()> fn) {
             auto* l = CCLabelBMFont::create(txt, "chatFont.fnt");
             l->setScale(0.80f);
-            auto* b = CCMenuItemSpriteExtra::create(l, this, fn);
+            auto* b = makeLambdaBtn(l, [this, fn](int) { fn(); refresh(); });
             b->setPosition({x, y});
             setMenu->addChild(b);
         };
-        addBtn("[BLEND: ON/OFF]", menu_selector(VoxAutoDecoPopup::onToggleBlend), -145.f, 16.f);
-        addBtn("[GLOW +0.25]",    menu_selector(VoxAutoDecoPopup::onGlow),          0.f,    16.f);
-        addBtn("[FISH ON/OFF]",    menu_selector(VoxAutoDecoPopup::onToggleFish),  145.f,  16.f);
-        addBtn("[MULTI-TONE]",    menu_selector(VoxAutoDecoPopup::onToggleTone),  -145.f, -18.f);
-        addBtn("[HIDE BASE]",     menu_selector(VoxAutoDecoPopup::onToggleHide),   0.f,   -18.f);
-        addBtn("[B.HOLE ON/OFF]", menu_selector(VoxAutoDecoPopup::onToggleBH),    145.f, -18.f);
+        addSet("[BLEND: ON/OFF]", -145.f,  16.f, [this]{ m_cfg->continuousBlend = !m_cfg->continuousBlend; });
+        addSet("[GLOW +0.25]",       0.f,  16.f, [this]{ m_cfg->glowBoost = (m_cfg->glowBoost >= 2.75f) ? 1.0f : m_cfg->glowBoost + 0.25f; });
+        addSet("[FISH ON/OFF]",    145.f,  16.f, [this]{ m_cfg->enableFish = !m_cfg->enableFish; });
+        addSet("[MULTI-TONE]",    -145.f, -18.f, [this]{ m_cfg->multiTone = !m_cfg->multiTone; });
+        addSet("[HIDE BASE]",         0.f, -18.f, [this]{ m_cfg->hideBase = !m_cfg->hideBase; });
+        addSet("[B.HOLE ON/OFF]",  145.f, -18.f, [this]{ m_cfg->enableBlackhole = !m_cfg->enableBlackhole; });
         m_pages[3]->addChild(setMenu);
 
-        // Live Accurate Preview
+        // Preview
         m_preview = CCDrawNode::create();
         m_preview->setPosition({win.width * 0.08f, win.height * 0.16f});
         m_mainLayer->addChild(m_preview, 4);
@@ -548,12 +598,15 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         m_badge->setPosition({win.width * 0.34f, win.height * 0.09f});
         m_mainLayer->addChild(m_badge, 5);
 
-        // Action button
+        // Apply
         auto* runMenu = CCMenu::create();
         runMenu->setPosition({win.width * 0.83f, win.height * 0.21f});
         auto* runLbl = CCLabelBMFont::create("DECORATE!", "bigFont.fnt");
         runLbl->setScale(0.62f);
-        auto* runBtn = CCMenuItemSpriteExtra::create(runLbl, this, menu_selector(VoxAutoDecoPopup::onApply));
+        auto* runBtn = makeLambdaBtn(runLbl, [this](int) {
+            if (auto* ui = EditorUI::get()) VoxEngine::apply(ui, *m_cfg);
+            this->onClose(this);
+        });
         runMenu->addChild(runBtn);
         m_mainLayer->addChild(runMenu, 7);
 
@@ -562,83 +615,74 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
     }
 
     void refresh() {
+        if (!m_cfg) return;
+        auto& cfg = *m_cfg;
         auto win = m_mainLayer->getContentSize();
-        const auto& pal = VoxData::palettes()[m_cfg.paletteIdx % VoxData::palettes().size()];
-        const auto& th = VoxData::themes30()[m_cfg.theme30Index % VoxData::themes30().size()];
+        const auto& pal = VoxData::palettes()[cfg.paletteIdx % VoxData::palettes().size()];
+        const auto& th = VoxData::themes30()[cfg.theme30Index % VoxData::themes30().size()];
 
         if (m_panel) {
             m_panel->clear();
             drawBox(m_panel, {12.f, 12.f}, {win.width - 12.f, win.height - 12.f},
                     {pal.bgTint.r / 255.f, pal.bgTint.g / 255.f, pal.bgTint.b / 255.f, 0.96f},
-                    2.2f, {m_cfg.c1.r / 255.f, m_cfg.c1.g / 255.f, m_cfg.c1.b / 255.f, 0.95f});
+                    2.2f, {cfg.c1.r / 255.f, cfg.c1.g / 255.f, cfg.c1.b / 255.f, 0.95f});
             drawBox(m_panel, {win.width * 0.06f, win.height * 0.12f}, {win.width * 0.64f, win.height * 0.31f},
-                    {0.03f, 0.02f, 0.06f, 0.92f}, 1.4f, {m_cfg.c3.r / 255.f, m_cfg.c3.g / 255.f, m_cfg.c3.b / 255.f, 0.75f});
+                    {0.03f, 0.02f, 0.06f, 0.92f}, 1.4f, {cfg.c3.r / 255.f, cfg.c3.g / 255.f, cfg.c3.b / 255.f, 0.75f});
         }
 
-        for (size_t i = 0; i < m_pages.size(); ++i) {
-            m_pages[i]->setVisible(static_cast<int>(i) == static_cast<int>(m_cfg.activeTab));
-        }
+        for (size_t i = 0; i < m_pages.size(); ++i) m_pages[i]->setVisible(static_cast<int>(i) == static_cast<int>(cfg.activeTab));
         for (size_t i = 0; i < m_tabs.size(); ++i) {
-            bool active = (static_cast<int>(i) == static_cast<int>(m_cfg.activeTab));
-            m_tabs[i]->setColor(active ? m_cfg.c1 : ccColor3B{150, 150, 185});
+            bool active = (static_cast<int>(i) == static_cast<int>(cfg.activeTab));
+            m_tabs[i]->setColor(active ? cfg.c1 : ccColor3B{150, 150, 185});
             m_tabs[i]->setScale(active ? 1.08f : 0.94f);
         }
         for (size_t i = 0; i < m_styleBtns.size(); ++i) {
-            bool sel = (static_cast<int>(i) == static_cast<int>(m_cfg.style));
-            m_styleBtns[i]->setColor(sel ? m_cfg.c3 : ccColor3B{190, 190, 215});
+            m_styleBtns[i]->setColor(static_cast<int>(i) == static_cast<int>(cfg.style) ? cfg.c3 : ccColor3B{190, 190, 215});
         }
         for (size_t i = 0; i < m_theme30Btns.size(); ++i) {
-            bool sel = (static_cast<int>(i) == m_cfg.theme30Index);
-            m_theme30Btns[i]->setColor(sel ? VoxData::themes30()[i].accent : ccColor3B{175, 175, 200});
+            m_theme30Btns[i]->setColor(static_cast<int>(i) == cfg.theme30Index ? VoxData::themes30()[i].accent : ccColor3B{175, 175, 200});
         }
 
-        if (m_limitTxt) {
-            m_limitTxt->setString(fmt::format("OBJECT LIMIT: {}", m_cfg.objectLimit).c_str());
-        }
+        if (m_limitTxt) m_limitTxt->setString(fmt::format("OBJECT LIMIT: {}", cfg.objectLimit).c_str());
         if (m_settingsTxt) {
             m_settingsTxt->setString(fmt::format(
                 "Glow {:.2f}x | Blend {} | Fish {} | B.Hole {}",
-                m_cfg.glowBoost,
-                m_cfg.continuousBlend ? "ON" : "OFF",
-                m_cfg.enableFish ? "ON" : "OFF",
-                m_cfg.enableBlackhole ? "ON" : "OFF"
+                cfg.glowBoost, cfg.continuousBlend ? "ON" : "OFF",
+                cfg.enableFish ? "ON" : "OFF", cfg.enableBlackhole ? "ON" : "OFF"
             ).c_str());
         }
         if (m_badge) {
             m_badge->setString(fmt::format(
                 "{}.{} | {} | Fish:{} | BH:{}",
-                th.id, th.name, VoxData::styleName(m_cfg.style),
-                m_cfg.enableFish ? "ON" : "OFF",
-                m_cfg.enableBlackhole ? "ON" : "OFF"
+                th.id, th.name, VoxData::styleName(cfg.style),
+                cfg.enableFish ? "ON" : "OFF", cfg.enableBlackhole ? "ON" : "OFF"
             ).c_str());
         }
 
         if (m_preview) {
             m_preview->clear();
             const int n = 9;
-            const float cellW = m_cfg.continuousBlend ? 29.f : 23.f;
-            const float gap = m_cfg.continuousBlend ? 0.f : 6.f;
+            const float cellW = cfg.continuousBlend ? 29.f : 23.f;
+            const float gap = cfg.continuousBlend ? 0.f : 6.f;
             const float h = 24.f;
 
-            float gAlpha = std::clamp(0.16f * m_cfg.glowBoost, 0.1f, 0.5f);
+            float gAlpha = std::clamp(0.16f * cfg.glowBoost, 0.1f, 0.5f);
             drawBox(m_preview, {-6.f, -6.f}, {n * (cellW + gap) + 6.f, h + 6.f},
-                    {m_cfg.c2.r / 255.f, m_cfg.c2.g / 255.f, m_cfg.c2.b / 255.f, gAlpha}, 0.f, {0, 0, 0, 0});
+                    {cfg.c2.r / 255.f, cfg.c2.g / 255.f, cfg.c2.b / 255.f, gAlpha}, 0.f, {0, 0, 0, 0});
 
             for (int i = 0; i < n; ++i) {
                 float x = i * (cellW + gap);
-                ccColor3B col = VoxData::sampleTone(m_cfg, static_cast<float>(i) / n, i);
-                ccColor4F fill{col.r / 255.f, col.g / 255.f, col.b / 255.f, m_cfg.hideBase ? 0.14f : 0.42f};
+                ccColor3B col = VoxData::sampleTone(cfg, static_cast<float>(i) / n, i);
+                ccColor4F fill{col.r / 255.f, col.g / 255.f, col.b / 255.f, cfg.hideBase ? 0.14f : 0.42f};
                 ccColor4F edge{col.r / 255.f, col.g / 255.f, col.b / 255.f, 0.98f};
                 drawBox(m_preview, {x, 0.f}, {x + cellW, h}, fill, 2.2f, edge);
-
-                // Garis pola tema 30 di atas blok
-                ccColor4F patCol{th.accent.r / 255.f, th.accent.g / 255.f, th.accent.b / 255.f, 0.92f};
-                m_preview->drawSegment({x + 3.f, h * 0.35f}, {x + cellW - 3.f, h * 0.78f}, 1.5f, patCol);
+                m_preview->drawSegment({x + 3.f, h * 0.35f}, {x + cellW - 3.f, h * 0.78f}, 1.5f,
+                                       {th.accent.r / 255.f, th.accent.g / 255.f, th.accent.b / 255.f, 0.92f});
             }
-            if (m_cfg.enableBlackhole && m_cfg.style == DecoStyle::Blackhole) {
+            if (cfg.enableBlackhole && cfg.style == DecoStyle::Blackhole) {
                 m_preview->drawCircle({n * (cellW + gap) * 0.5f, h + 13.f}, 10.f, {0.04f, 0.02f, 0.08f, 1.f}, 2.f, {1.f, 0.35f, 0.7f, 1.f}, 24);
             }
-            if (m_cfg.enableFish && (m_cfg.style == DecoStyle::Fish || m_cfg.style == DecoStyle::Reef)) {
+            if (cfg.enableFish && (cfg.style == DecoStyle::Fish || cfg.style == DecoStyle::Reef)) {
                 for (int i = 0; i < 3; ++i) {
                     m_preview->drawDot({35.f + i * 55.f, h + 12.f + (i % 2 ? 3.f : -2.f)}, 4.f, {0.2f, 0.95f, 1.f, 0.95f});
                 }
@@ -646,70 +690,22 @@ class VoxAutoDecoPopup : public geode::Popup<VoxConfig&> {
         }
     }
 
-    void onTab(CCObject* s) { m_cfg.activeTab = static_cast<TabId>(s->getTag()); refresh(); }
-    void onStyle(CCObject* s) { m_cfg.style = static_cast<DecoStyle>(s->getTag()); refresh(); }
-    void onTheme30(CCObject* s) {
-        m_cfg.theme30Index = s->getTag() % static_cast<int>(VoxData::themes30().size());
-        refresh();
-    }
-    void onLang(CCObject*) {
-        m_cfg.lang = static_cast<LangId>((static_cast<int>(m_cfg.lang) + 1) % 3);
-        for (size_t i = 0; i < m_tabs.size(); ++i) {
-            if (auto* lbl = typeinfo_cast<CCLabelBMFont*>(m_tabs[i]->getNormalImage())) {
-                lbl->setString(VoxData::tabName(static_cast<TabId>(i), m_cfg.lang));
-            }
-        }
-        refresh();
-    }
-    void onChip(CCObject* s) {
-        switch (s->getTag()) {
-            case 0: m_cfg.tBlk = !m_cfg.tBlk; break;
-            case 1: m_cfg.t3D = !m_cfg.t3D; break;
-            case 2: m_cfg.tFX = !m_cfg.tFX; break;
-            case 3: m_cfg.enableFish = !m_cfg.enableFish; break;
-            case 4: m_cfg.enableBlackhole = !m_cfg.enableBlackhole; break;
-            case 5: m_cfg.hideBase = !m_cfg.hideBase; break;
-            case 6: m_cfg.addRotate = !m_cfg.addRotate; break;
-            case 7: m_cfg.addPulse = !m_cfg.addPulse; break;
-        }
-        refresh();
-    }
-    void onLimit(CCObject* s) {
-        m_cfg.objectLimit = std::clamp(m_cfg.objectLimit + s->getTag(), 100, 20000);
-        refresh();
-    }
-    void onPalette(CCObject* s) {
-        const auto& pals = VoxData::palettes();
-        m_cfg.paletteIdx = s->getTag() % static_cast<int>(pals.size());
-        const auto& p = pals[m_cfg.paletteIdx];
-        m_cfg.c1 = p.c1; m_cfg.c2 = p.c2; m_cfg.c3 = p.c3; m_cfg.c4 = p.c4;
-        refresh();
-    }
-    void onToggleBlend(CCObject*) { m_cfg.continuousBlend = !m_cfg.continuousBlend; refresh(); }
-    void onGlow(CCObject*) { m_cfg.glowBoost = (m_cfg.glowBoost >= 2.75f) ? 1.0f : m_cfg.glowBoost + 0.25f; refresh(); }
-    void onToggleFish(CCObject*) { m_cfg.enableFish = !m_cfg.enableFish; refresh(); }
-    void onToggleBH(CCObject*) { m_cfg.enableBlackhole = !m_cfg.enableBlackhole; refresh(); }
-    void onToggleTone(CCObject*) { m_cfg.multiTone = !m_cfg.multiTone; refresh(); }
-    void onToggleHide(CCObject*) { m_cfg.hideBase = !m_cfg.hideBase; refresh(); }
-    void onApply(CCObject*) {
-        if (auto* ui = EditorUI::get()) VoxEngine::apply(ui, m_cfg);
-        onClose(nullptr);
-    }
-
 public:
     static VoxAutoDecoPopup* create(VoxConfig& cfg) {
-        auto* r = new VoxAutoDecoPopup(cfg);
-        if (r && r->initAnchored(600.f, 355.f, cfg)) { r->autorelease(); return r; }
+        auto* r = new VoxAutoDecoPopup();
+        r->m_cfg = &cfg;
+        if (r && r->initAnchored(600.f, 355.f)) {
+            r->autorelease();
+            return r;
+        }
         CC_SAFE_DELETE(r);
         return nullptr;
     }
-    explicit VoxAutoDecoPopup(VoxConfig& cfg) : m_cfg(cfg) {}
 };
 
 class $modify(VoxEditorUI, EditorUI) {
     bool init(LevelEditorLayer* lel) {
         if (!EditorUI::init(lel)) return false;
-        static VoxConfig cfg;
         auto* lbl = CCLabelBMFont::create("V", "bigFont.fnt");
         lbl->setColor({255, 95, 210});
         auto* btn = CCMenuItemSpriteExtra::create(lbl, this, menu_selector(VoxEditorUI::onVox));
