@@ -2,6 +2,7 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -55,7 +56,7 @@ struct VoxConfig {
     DecoStyle style = DecoStyle::MultiNeon;
     LangId lang = LangId::ID;
 
-    int theme30Index = 6; // 7 Circuit
+    int theme30Index = 6; // 7. Circuit
     int objectLimit = 2200;
     int baseLayer = 16;
     float glowBoost = 1.95f;
@@ -198,8 +199,7 @@ namespace VoxData {
 
 namespace VoxEngine {
     struct Cell {
-        int gx;
-        int gy;
+        int gx, gy;
         bool operator==(const Cell& o) const { return gx == o.gx && gy == o.gy; }
     };
 
@@ -241,8 +241,7 @@ namespace VoxEngine {
 
     inline void spawnBlackhole(LevelEditorLayer* lel, CCPoint center, const VoxConfig& cfg, int& count) {
         const int rings = 14;
-        const float rx = 62.f;
-        const float ry = 24.f;
+        const float rx = 62.f, ry = 24.f;
         for (int i = 0; i < rings && count < cfg.objectLimit; ++i) {
             float ang = (static_cast<float>(i) / rings) * 6.2831853f;
             CCPoint p = {center.x + std::cos(ang) * rx, center.y + std::sin(ang) * ry};
@@ -274,8 +273,7 @@ namespace VoxEngine {
 
     inline void apply(EditorUI* ui, const VoxConfig& cfg) {
         if (!ui) return;
-        auto* lel = ui->m_editorLayer;
-        if (!lel) lel = LevelEditorLayer::get();
+        auto* lel = ui->m_editorLayer ? ui->m_editorLayer : LevelEditorLayer::get();
         if (!lel) return;
 
         auto* sel = ui->getSelectedObjects();
@@ -302,8 +300,7 @@ namespace VoxEngine {
         float maxX = objs.back()->getPosition().x;
         float span = std::max(1.f, maxX - minX);
 
-        int count = 0;
-        int idx = 0;
+        int count = 0, idx = 0;
 
         for (auto* o : objs) {
             if (count >= cfg.objectLimit) break;
@@ -382,17 +379,22 @@ namespace VoxEngine {
     }
 }
 
-class VoxAutoDecoPopup : public geode::Popup<> {
+class VoxOverlayUI : public CCLayerColor {
     VoxConfig* m_cfg = nullptr;
+    EditorUI* m_editor = nullptr;
+
     std::vector<CCNode*> m_pages;
     std::vector<CCMenuItemSpriteExtra*> m_tabs;
     std::vector<CCMenuItemSpriteExtra*> m_styleBtns;
     std::vector<CCMenuItemSpriteExtra*> m_theme30Btns;
+    std::vector<std::function<void(int)>> m_actions;
+
     CCDrawNode* m_panel = nullptr;
     CCDrawNode* m_preview = nullptr;
     CCLabelBMFont* m_badge = nullptr;
     CCLabelBMFont* m_limitTxt = nullptr;
     CCLabelBMFont* m_settingsTxt = nullptr;
+    CCSize m_boxSize = {590.f, 345.f};
 
     void drawBox(CCDrawNode* dn, CCPoint a, CCPoint b, ccColor4F fill, float borderW, ccColor4F border) {
         CCPoint pts[4] = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
@@ -400,57 +402,74 @@ class VoxAutoDecoPopup : public geode::Popup<> {
     }
 
     template <typename Fn>
-    CCMenuItemSpriteExtra* makeLambdaBtn(CCNode* sprite, Fn&& fn, int tag = 0) {
-        auto* btn = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(VoxAutoDecoPopup::onLambda));
+    CCMenuItemSpriteExtra* makeBtn(CCNode* spr, Fn&& fn, int tag = 0) {
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(VoxOverlayUI::onAction));
         btn->setTag(tag);
-        btn->setUserObject(CCString::create("vox_lambda"));
-        m_callbacks.push_back(std::forward<Fn>(fn));
-        btn->setZOrder(static_cast<int>(m_callbacks.size()) - 1);
+        int idx = static_cast<int>(m_actions.size());
+        m_actions.push_back(std::forward<Fn>(fn));
+        btn->setZOrder(idx);
         return btn;
     }
 
-    std::vector<std::function<void(int)>> m_callbacks;
-
-    void onLambda(CCObject* sender) {
+    void onAction(CCObject* sender) {
         auto* item = typeinfo_cast<CCMenuItemSpriteExtra*>(sender);
         if (!item) return;
         int idx = item->getZOrder();
-        if (idx >= 0 && idx < static_cast<int>(m_callbacks.size())) {
-            m_callbacks[idx](item->getTag());
+        if (idx >= 0 && idx < static_cast<int>(m_actions.size())) {
+            m_actions[idx](item->getTag());
         }
     }
 
-    bool setup() override {
-        if (!m_cfg) return false;
-        auto& cfg = *m_cfg;
-        setTitle("VOX AUTO DECO v10.0");
-        auto win = m_mainLayer->getContentSize();
+public:
+    static VoxOverlayUI* create(EditorUI* editor, VoxConfig& cfg) {
+        auto* ret = new VoxOverlayUI();
+        if (ret && ret->initWithColor({0, 0, 0, 155})) {
+            ret->m_editor = editor;
+            ret->m_cfg = &cfg;
+            ret->buildUI();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+
+    void buildUI() {
+        auto win = CCDirector::sharedDirector()->getWinSize();
+        setContentSize(win);
+        setTouchEnabled(true);
+
+        auto* root = CCNode::create();
+        root->setPosition({(win.width - m_boxSize.width) * 0.5f, (win.height - m_boxSize.height) * 0.5f});
+        addChild(root, 1);
 
         m_panel = CCDrawNode::create();
-        m_mainLayer->addChild(m_panel, -1);
+        root->addChild(m_panel, -1);
+
+        auto* title = CCLabelBMFont::create("VOX AUTO DECO v10.0", "bigFont.fnt");
+        title->setScale(0.56f);
+        title->setPosition({m_boxSize.width * 0.5f, m_boxSize.height - 22.f});
+        root->addChild(title, 5);
 
         auto* tabMenu = CCMenu::create();
         tabMenu->setPosition({0.f, 0.f});
         for (int i = 0; i < 4; ++i) {
-            auto* lbl = CCLabelBMFont::create(VoxData::tabName(static_cast<TabId>(i), cfg.lang), "bigFont.fnt");
-            lbl->setScale(0.41f);
-            auto* btn = makeLambdaBtn(lbl, [this](int t) {
+            auto* lbl = CCLabelBMFont::create(VoxData::tabName(static_cast<TabId>(i), m_cfg->lang), "bigFont.fnt");
+            lbl->setScale(0.40f);
+            auto* btn = makeBtn(lbl, [this](int t) {
                 m_cfg->activeTab = static_cast<TabId>(t);
                 refresh();
             }, i);
-            btn->setPosition({win.width * (0.14f + i * 0.205f), win.height - 46.f});
+            btn->setPosition({m_boxSize.width * (0.14f + i * 0.20f), m_boxSize.height - 54.f});
             tabMenu->addChild(btn);
             m_tabs.push_back(btn);
 
             auto* page = CCNode::create();
-            page->setVisible(i == static_cast<int>(cfg.activeTab));
-            m_mainLayer->addChild(page, 2);
+            page->setVisible(i == static_cast<int>(m_cfg->activeTab));
+            root->addChild(page, 2);
             m_pages.push_back(page);
         }
 
-        auto* langLbl = CCLabelBMFont::create("LANG", "bigFont.fnt");
-        langLbl->setScale(0.36f);
-        auto* langBtn = makeLambdaBtn(langLbl, [this](int) {
+        auto* langBtn = makeBtn(CCLabelBMFont::create("LANG", "chatFont.fnt"), [this](int) {
             m_cfg->lang = static_cast<LangId>((static_cast<int>(m_cfg->lang) + 1) % 3);
             for (size_t i = 0; i < m_tabs.size(); ++i) {
                 if (auto* lbl = typeinfo_cast<CCLabelBMFont*>(m_tabs[i]->getNormalImage())) {
@@ -459,17 +478,26 @@ class VoxAutoDecoPopup : public geode::Popup<> {
             }
             refresh();
         });
-        langBtn->setPosition({win.width - 44.f, win.height - 46.f});
+        langBtn->setPosition({m_boxSize.width - 74.f, m_boxSize.height - 54.f});
         tabMenu->addChild(langBtn);
-        m_mainLayer->addChild(tabMenu, 6);
+
+        auto* closeLbl = CCLabelBMFont::create("X", "bigFont.fnt");
+        closeLbl->setColor({255, 95, 130});
+        closeLbl->setScale(0.55f);
+        auto* closeBtn = makeBtn(closeLbl, [this](int) {
+            removeFromParentAndCleanup(true);
+        });
+        closeBtn->setPosition({m_boxSize.width - 26.f, m_boxSize.height - 22.f});
+        tabMenu->addChild(closeBtn);
+        root->addChild(tabMenu, 8);
 
         // TAB 0: 8 Style + 30 Themes + Chips
         auto* styleMenu = CCMenu::create();
-        styleMenu->setPosition({win.width * 0.5f, win.height * 0.72f});
+        styleMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.71f});
         for (int i = 0; i < 8; ++i) {
             auto* lbl = CCLabelBMFont::create(VoxData::styleName(static_cast<DecoStyle>(i)), "bigFont.fnt");
             lbl->setScale(0.33f);
-            auto* btn = makeLambdaBtn(lbl, [this](int s) {
+            auto* btn = makeBtn(lbl, [this](int s) {
                 m_cfg->style = static_cast<DecoStyle>(s);
                 refresh();
             }, i);
@@ -480,13 +508,13 @@ class VoxAutoDecoPopup : public geode::Popup<> {
         m_pages[0]->addChild(styleMenu);
 
         auto* t30Menu = CCMenu::create();
-        t30Menu->setPosition({win.width * 0.5f, win.height * 0.52f});
+        t30Menu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.51f});
         const auto& t30 = VoxData::themes30();
         for (size_t i = 0; i < t30.size(); ++i) {
-            std::string tagText = fmt::format("{}.{}", t30[i].id, t30[i].name);
-            auto* l = CCLabelBMFont::create(tagText.c_str(), "chatFont.fnt");
+            std::string txt = fmt::format("{}.{}", t30[i].id, t30[i].name);
+            auto* l = CCLabelBMFont::create(txt.c_str(), "chatFont.fnt");
             l->setScale(0.46f);
-            auto* b = makeLambdaBtn(l, [this](int idx) {
+            auto* b = makeBtn(l, [this](int idx) {
                 m_cfg->theme30Index = idx % static_cast<int>(VoxData::themes30().size());
                 refresh();
             }, static_cast<int>(i));
@@ -499,12 +527,12 @@ class VoxAutoDecoPopup : public geode::Popup<> {
         m_pages[0]->addChild(t30Menu);
 
         auto* chipMenu = CCMenu::create();
-        chipMenu->setPosition({win.width * 0.5f, win.height * 0.365f});
+        chipMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.355f});
         const char* chips[8] = {"BLK", "3D", "FX", "FISH", "B.HOLE", "HIDE", "ROT", "PULSE"};
         for (int i = 0; i < 8; ++i) {
             auto* l = CCLabelBMFont::create(chips[i], "chatFont.fnt");
             l->setScale(0.66f);
-            auto* b = makeLambdaBtn(l, [this](int t) {
+            auto* b = makeBtn(l, [this](int t) {
                 switch (t) {
                     case 0: m_cfg->tBlk = !m_cfg->tBlk; break;
                     case 1: m_cfg->t3D = !m_cfg->t3D; break;
@@ -525,17 +553,17 @@ class VoxAutoDecoPopup : public geode::Popup<> {
         // TAB 1: OBJECT LIMIT
         m_limitTxt = CCLabelBMFont::create("", "bigFont.fnt");
         m_limitTxt->setScale(0.54f);
-        m_limitTxt->setPosition({win.width * 0.5f, win.height * 0.67f});
+        m_limitTxt->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.66f});
         m_pages[1]->addChild(m_limitTxt);
 
         auto* limMenu = CCMenu::create();
-        limMenu->setPosition({win.width * 0.5f, win.height * 0.53f});
+        limMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.52f});
         const int steps[4] = {-500, -100, 100, 500};
         const char* sLbl[4] = {"-500", "-100", "+100", "+500"};
         for (int i = 0; i < 4; ++i) {
             auto* l = CCLabelBMFont::create(sLbl[i], "bigFont.fnt");
             l->setScale(0.45f);
-            auto* b = makeLambdaBtn(l, [this](int d) {
+            auto* b = makeBtn(l, [this](int d) {
                 m_cfg->objectLimit = std::clamp(m_cfg->objectLimit + d, 100, 20000);
                 refresh();
             }, steps[i]);
@@ -546,12 +574,12 @@ class VoxAutoDecoPopup : public geode::Popup<> {
 
         // TAB 2: COLOR
         auto* colMenu = CCMenu::create();
-        colMenu->setPosition({win.width * 0.5f, win.height * 0.60f});
+        colMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.58f});
         const auto& pals = VoxData::palettes();
         for (size_t i = 0; i < pals.size(); ++i) {
             auto* l = CCLabelBMFont::create(pals[i].name, "chatFont.fnt");
             l->setScale(0.82f);
-            auto* b = makeLambdaBtn(l, [this](int idx) {
+            auto* b = makeBtn(l, [this](int idx) {
                 const auto& ps = VoxData::palettes();
                 m_cfg->paletteIdx = idx % static_cast<int>(ps.size());
                 const auto& p = ps[m_cfg->paletteIdx];
@@ -568,15 +596,15 @@ class VoxAutoDecoPopup : public geode::Popup<> {
         // TAB 3: SETTINGS
         m_settingsTxt = CCLabelBMFont::create("", "chatFont.fnt");
         m_settingsTxt->setScale(0.82f);
-        m_settingsTxt->setPosition({win.width * 0.5f, win.height * 0.69f});
+        m_settingsTxt->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.68f});
         m_pages[3]->addChild(m_settingsTxt);
 
         auto* setMenu = CCMenu::create();
-        setMenu->setPosition({win.width * 0.5f, win.height * 0.54f});
+        setMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.53f});
         auto addSet = [&](const char* txt, float x, float y, std::function<void()> fn) {
             auto* l = CCLabelBMFont::create(txt, "chatFont.fnt");
             l->setScale(0.80f);
-            auto* b = makeLambdaBtn(l, [this, fn](int) { fn(); refresh(); });
+            auto* b = makeBtn(l, [this, fn](int) { fn(); refresh(); });
             b->setPosition({x, y});
             setMenu->addChild(b);
         };
@@ -590,43 +618,40 @@ class VoxAutoDecoPopup : public geode::Popup<> {
 
         // Preview
         m_preview = CCDrawNode::create();
-        m_preview->setPosition({win.width * 0.08f, win.height * 0.16f});
-        m_mainLayer->addChild(m_preview, 4);
+        m_preview->setPosition({m_boxSize.width * 0.08f, m_boxSize.height * 0.16f});
+        root->addChild(m_preview, 4);
 
         m_badge = CCLabelBMFont::create("", "chatFont.fnt");
         m_badge->setScale(0.68f);
-        m_badge->setPosition({win.width * 0.34f, win.height * 0.09f});
-        m_mainLayer->addChild(m_badge, 5);
+        m_badge->setPosition({m_boxSize.width * 0.34f, m_boxSize.height * 0.09f});
+        root->addChild(m_badge, 5);
 
-        // Apply
         auto* runMenu = CCMenu::create();
-        runMenu->setPosition({win.width * 0.83f, win.height * 0.21f});
+        runMenu->setPosition({m_boxSize.width * 0.83f, m_boxSize.height * 0.21f});
         auto* runLbl = CCLabelBMFont::create("DECORATE!", "bigFont.fnt");
         runLbl->setScale(0.62f);
-        auto* runBtn = makeLambdaBtn(runLbl, [this](int) {
-            if (auto* ui = EditorUI::get()) VoxEngine::apply(ui, *m_cfg);
-            this->onClose(this);
+        auto* runBtn = makeBtn(runLbl, [this](int) {
+            if (m_editor && m_cfg) VoxEngine::apply(m_editor, *m_cfg);
+            removeFromParentAndCleanup(true);
         });
         runMenu->addChild(runBtn);
-        m_mainLayer->addChild(runMenu, 7);
+        root->addChild(runMenu, 7);
 
         refresh();
-        return true;
     }
 
     void refresh() {
         if (!m_cfg) return;
         auto& cfg = *m_cfg;
-        auto win = m_mainLayer->getContentSize();
         const auto& pal = VoxData::palettes()[cfg.paletteIdx % VoxData::palettes().size()];
         const auto& th = VoxData::themes30()[cfg.theme30Index % VoxData::themes30().size()];
 
         if (m_panel) {
             m_panel->clear();
-            drawBox(m_panel, {12.f, 12.f}, {win.width - 12.f, win.height - 12.f},
-                    {pal.bgTint.r / 255.f, pal.bgTint.g / 255.f, pal.bgTint.b / 255.f, 0.96f},
+            drawBox(m_panel, {0.f, 0.f}, {m_boxSize.width, m_boxSize.height},
+                    {pal.bgTint.r / 255.f, pal.bgTint.g / 255.f, pal.bgTint.b / 255.f, 0.97f},
                     2.2f, {cfg.c1.r / 255.f, cfg.c1.g / 255.f, cfg.c1.b / 255.f, 0.95f});
-            drawBox(m_panel, {win.width * 0.06f, win.height * 0.12f}, {win.width * 0.64f, win.height * 0.31f},
+            drawBox(m_panel, {m_boxSize.width * 0.06f, m_boxSize.height * 0.12f}, {m_boxSize.width * 0.64f, m_boxSize.height * 0.31f},
                     {0.03f, 0.02f, 0.06f, 0.92f}, 1.4f, {cfg.c3.r / 255.f, cfg.c3.g / 255.f, cfg.c3.b / 255.f, 0.75f});
         }
 
@@ -689,18 +714,6 @@ class VoxAutoDecoPopup : public geode::Popup<> {
             }
         }
     }
-
-public:
-    static VoxAutoDecoPopup* create(VoxConfig& cfg) {
-        auto* r = new VoxAutoDecoPopup();
-        r->m_cfg = &cfg;
-        if (r && r->initAnchored(600.f, 355.f)) {
-            r->autorelease();
-            return r;
-        }
-        CC_SAFE_DELETE(r);
-        return nullptr;
-    }
 };
 
 class $modify(VoxEditorUI, EditorUI) {
@@ -715,8 +728,11 @@ class $modify(VoxEditorUI, EditorUI) {
         addChild(menu, 120);
         return true;
     }
+
     void onVox(CCObject*) {
         static VoxConfig cfg;
-        if (auto* p = VoxAutoDecoPopup::create(cfg)) p->show();
+        if (auto* overlay = VoxOverlayUI::create(this, cfg)) {
+            addChild(overlay, 500);
+        }
     }
 };
