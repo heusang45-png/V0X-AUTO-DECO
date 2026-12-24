@@ -231,7 +231,7 @@ namespace VoxEngine {
 
     inline GameObject* place(LevelEditorLayer* lel, int id, CCPoint pos, float sx, float sy, float rot = 0.f) {
         if (!lel) return nullptr;
-        auto* o = lel->createObject(id, pos);
+        auto* o = lel->createObject(id, pos, false);
         if (!o) return nullptr;
         o->setScaleX(sx);
         o->setScaleY(sy);
