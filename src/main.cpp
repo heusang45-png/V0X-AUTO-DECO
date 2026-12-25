@@ -35,14 +35,14 @@ struct ThemePreset30 {
     const char* descID;
     const char* descEN;
     const char* descRU;
-    int patternMode; // 0=spark, 1=wave, 2=circuit, 3=neon, 4=void, 5=royal
+    int patternMode;
 };
 
 struct VoxConfig {
     DecoStyle style = DecoStyle::MultiNeon;
     LangId lang = LangId::ID;
 
-    int themeIdx = 16; // 17. REACTOR
+    int themeIdx = 16;
     int layer = 6;
     int objectLimit = 2400;
     float glowBoost = 1.65f;
@@ -66,9 +66,9 @@ struct VoxConfig {
     bool tSaws = true;
     bool tOrbs = true;
 
-    int detailMode = 2;  // 0=Low, 1=Med, 2=Full
-    int patternMode = 0; // 0=Auto, 1=Stripes, 2=Circuit
-    int bgStyle = 0;     // 0=Patterned / Accent Frame, 1=Dark Void / Soft Glow
+    int detailMode = 2;
+    int patternMode = 0;
+    int bgStyle = 0;
 };
 
 namespace VoxLoc {
@@ -392,6 +392,23 @@ namespace VoxEngine {
         }
         ui->updateButtons();
     }
+
+    inline void removeSelectedObjectsSafe(EditorUI* ui) {
+        if (!ui) return;
+        auto* sel = ui->getSelectedObjects();
+        if (!sel || sel->count() == 0) return;
+        auto* lel = ui->m_editorLayer ? ui->m_editorLayer : LevelEditorLayer::get();
+        if (!lel) return;
+        std::vector<GameObject*> toRemove;
+        toRemove.reserve(sel->count());
+        for (auto* obj : CCArrayExt<GameObject*>(sel)) {
+            if (obj) toRemove.push_back(obj);
+        }
+        for (auto* obj : toRemove) {
+            lel->removeObject(obj, false);
+        }
+        ui->updateButtons();
+    }
 }
 
 static CCNode* makeGDButtonSprite(const char* text, float width, float height, const char* bg = "GJ_button_01.png", float fontScale = 0.62f) {
@@ -568,7 +585,6 @@ public:
 
         const auto& th = VoxData::themes30()[m_cfg->themeIdx % VoxData::themes30().size()];
 
-        // Tombol bahasa pojok kanan atas
         auto* langBtn = mkBtn(makeGDButtonSprite(VoxLoc::langLabel(m_cfg->lang), 48.f, 24.f, "GJ_button_04.png", 0.45f), [this](int) {
             m_cfg->lang = static_cast<LangId>((static_cast<int>(m_cfg->lang) + 1) % 3);
             rebuild();
@@ -576,14 +592,12 @@ public:
         langBtn->setPosition({w - 44.f, h - 26.f});
         menu->addChild(langBtn);
 
-        // Style selector
         auto* styleBtn = mkBtn(makeGDButtonSprite(fmt::format("STYLE: {} ({})", th.name, VoxLoc::styleShort(m_cfg->style)).c_str(), 210.f, 24.f, "GJ_button_01.png", 0.42f), [this](int) {
             if (auto* sub = AllStylesPopup::create(*m_cfg, [this]{ refresh(); })) addChild(sub, 30);
         });
         styleBtn->setPosition({w * 0.5f, h - 56.f});
         menu->addChild(styleBtn);
 
-        // 8 Style mode chips
         const DecoStyle styles[8] = {
             DecoStyle::Polos, DecoStyle::ThreeD, DecoStyle::Coral, DecoStyle::Reef,
             DecoStyle::Anathema, DecoStyle::Blackhole, DecoStyle::Fish, DecoStyle::MultiNeon
@@ -609,7 +623,6 @@ public:
         m_meta->setPosition({w * 0.5f, h - 128.f});
         root->addChild(m_meta, 4);
 
-        // Preview box
         auto* pBg = CCScale9Sprite::create("square02_001.png");
         pBg->setColor({10, 12, 20});
         pBg->setOpacity(235);
@@ -621,7 +634,6 @@ public:
         m_preview->setPosition({26.f, 64.f});
         root->addChild(m_preview, 4);
 
-        // Bottom controls
         auto addBottom = [&](const char* txt, float x, float bw, const char* bg, std::function<void()> fn) {
             auto* b = mkBtn(makeGDButtonSprite(txt, bw, 28.f, bg, 0.44f), [this, fn](int) { fn(); });
             b->setPosition({x, 36.f});
@@ -639,7 +651,8 @@ public:
             refresh();
         });
         addBottom(VoxLoc::clearBtn(m_cfg->lang), 372.f, 96.f, "GJ_button_06.png", [this]{
-            if (m_editor) m_editor->deleteSelectedObjects(nullptr);
+            VoxEngine::removeSelectedObjectsSafe(m_editor);
+            refresh();
         });
         addBottom(VoxLoc::decorateBtn(m_cfg->lang), 482.f, 106.f, "GJ_button_01.png", [this]{
             if (m_editor && m_cfg) VoxEngine::apply(m_editor, *m_cfg);
@@ -704,7 +717,6 @@ public:
     }
 };
 
-// Tombol V mengambang independen (Android64) + simpan posisi
 class FloatingVoxButton : public CCLayer {
     EditorUI* m_editor = nullptr;
     CCNode* m_btn = nullptr;
