@@ -1,7 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -43,6 +42,15 @@ inline ccColor3B toC3(RGB c) {
         static_cast<GLubyte>(vclamp(c.r, 0, 255)),
         static_cast<GLubyte>(vclamp(c.g, 0, 255)),
         static_cast<GLubyte>(vclamp(c.b, 0, 255))
+    );
+}
+
+inline ccColor4B toC4B(RGB c, int a = 255) {
+    return ccc4(
+        static_cast<GLubyte>(vclamp(c.r, 0, 255)),
+        static_cast<GLubyte>(vclamp(c.g, 0, 255)),
+        static_cast<GLubyte>(vclamp(c.b, 0, 255)),
+        static_cast<GLubyte>(vclamp(a, 0, 255))
     );
 }
 
@@ -318,16 +326,15 @@ struct ActiveColors {
 static ActiveColors resolveColors(int themeIdx, int mode, int palIdx) {
     const auto& th = THEMES[vclamp(themeIdx, 0, THEME_COUNT - 1)];
     ActiveColors a;
-    a.bg   = th.bg;
-    a.fill = th.fill;
-    a.prim = th.prim;
-    a.sec  = th.sec;
-    a.glow = th.glow;
-    a.core = {255, 255, 255};
-    a.dark = {5, 4, 10};
+    a.bg    = th.bg;
+    a.fill  = th.fill;
+    a.prim  = th.prim;
+    a.sec   = th.sec;
+    a.glow  = th.glow;
+    a.core  = {255, 255, 255};
+    a.dark  = {5, 4, 10};
     a.multi = gCfg.doMulti || (palIdx == 1);
 
-    // Classic mode color tuning if user keeps theme default palette
     if (palIdx == 0 && !gCfg.useCustomRGB) {
         auto m = static_cast<DecoMode>(mode);
         if (m == DecoMode::Coral) {
@@ -370,7 +377,6 @@ static ActiveColors resolveColors(int themeIdx, int mode, int palIdx) {
     else if (gCfg.bgStyle == 3) a.bg = {20, 6, 34};
     else if (gCfg.bgStyle == 4) a.bg = {4, 20, 38};
 
-    // Rainbow / Multi-color channels matching vibrant multicolor reference
     a.mc[0] = {205, 65, 255};  // Purple-magenta
     a.mc[1] = {45, 235, 255};  // Cyan-blue
     a.mc[2] = {105, 255, 85};  // Lime-green
@@ -385,34 +391,30 @@ static ActiveColors resolveColors(int themeIdx, int mode, int palIdx) {
 static const char* LANG_CODES[4] = { "ID", "EN", "ES", "RU" };
 
 static const char* tr(int id) {
-    // 0:tabDeco 1:tabLimit 2:tabColor 3:tabSet 4:clear 5:bgOn 6:bgOff 7:decorate
-    // 8:limit 9:detail 10:bgStyle 11:layer 12:themeDef 13:multi 14:seamless
-    // 15:glow 16:rotSaw 17:beams 18:resetBtn 19:resetAll 20:preview 21:modes
-    // 22:doneMsg 23:noObj 24:cleared 25:colorHelp
     static const char* T[4][26] = {
         {
             "DECO", "LIMIT OBJEK", "WARNA", "SETELAN", "HAPUS", "BG: ON", "BG: OFF", "DEKORASI!",
             "Limit Obj", "Detail", "Gaya BG", "Layer", "WARNA TEMA", "WARNA-WARNI", "Nyambung",
             "Glow", "Putar Saw", "Sinar FX", "RESET TOMBOL", "RESET SEMUA", "PREVIEW", "MODE KLASIK",
-            "Selesai! Objek:", "Tidak ada objek!", "Deco dihapus!", "Preset & Custom RGB"
+            "Selesai! Objek:", "Tidak ada objek!", "Deco dihapus!", "16 Preset & Custom RGB"
         },
         {
             "DECO", "OBJ LIMIT", "COLOR", "SETTINGS", "CLEAR", "BG: ON", "BG: OFF", "DECORATE!",
             "Obj Limit", "Detail", "BG Style", "Layer", "THEME DEF", "MULTICOLOR", "Seamless",
             "Glow", "Spin Saws", "Air Beams", "RESET BUTTON", "RESET ALL", "PREVIEW", "CLASSIC MODES",
-            "Done! Objects:", "No objects!", "Deco cleared!", "Presets & Custom RGB"
+            "Done! Objects:", "No objects!", "Deco cleared!", "16 Presets & Custom RGB"
         },
         {
             "DECO", "LIMITE OBJ", "COLOR", "AJUSTES", "BORRAR", "BG: ON", "BG: OFF", "DECORAR!",
             "Limite Obj", "Detalle", "Fondo", "Capa", "TEMA BASE", "MULTICOLOR", "Continuo",
             "Glow", "Girar Sierras", "Rayos FX", "RESET BOTON", "RESET TODO", "VISTA", "MODOS",
-            "Listo! Objetos:", "Sin objetos!", "Borrado!", "Paletas y RGB"
+            "Listo! Objetos:", "Sin objetos!", "Borrado!", "16 Paletas y RGB"
         },
         {
             "DECO", "LIMIT", "COLOR", "OPTS", "CLEAR", "BG: ON", "BG: OFF", "CREATE!",
             "Obj Limit", "Detail", "BG Style", "Layer", "THEME DEF", "RAINBOW", "Seamless",
             "Glow", "Spin Saws", "FX Beams", "RESET BTN", "RESET ALL", "PREVIEW", "MODES",
-            "Done! Objs:", "No objects!", "Cleared!", "Palettes & RGB"
+            "Done! Objs:", "No objects!", "Cleared!", "16 Palettes & RGB"
         }
     };
     return T[vclamp(gCfg.lang, 0, 3)][id];
@@ -488,14 +490,14 @@ static inline long long cellKey(int gx, int gy) {
 }
 
 static int zLayerValue(int idx) {
-    static const int Z[6] = { -1, 1, 3, 5, 7, 9 }; // B3, B2, B1, T1, T2, T3
+    static const int Z[6] = { -1, 1, 3, 5, 7, 9 };
     return Z[vclamp(idx, 0, 5)];
 }
 
 struct Builder {
     std::ostringstream out;
-    int used  = 0;
-    int limit = 2500;
+    int used    = 0;
+    int limit   = 2500;
     int nextGrp = 850;
     int zLayer  = 3;
     int elayer  = 0;
@@ -511,6 +513,7 @@ struct Builder {
     }
 
     void addColorTrigger(int chID, RGB c, float op, bool blend, float x, float y) {
+        if (!can()) return;
         out << "1,899,2,"; fmtNum(x);
         out << ",3,"; fmtNum(y);
         out << ",7," << vclamp(c.r, 0, 255)
@@ -547,7 +550,6 @@ struct Builder {
         float dy = y2 - y1;
         float len = std::sqrt(dx * dx + dy * dy);
         if (len < 0.5f) return;
-        // GD string key 6 is clockwise degrees
         float ang = -std::atan2(dy, dx) * (180.0f / PI);
         addRect((x1 + x2) * 0.5f, (y1 + y2) * 0.5f, len + thick * 0.45f, thick, ang, ch, zOff, zOrd, extraGrp);
     }
@@ -570,11 +572,11 @@ struct Builder {
             float a1 = (2.0f * PI * (i + 1)) / segs;
             float lx0 = std::cos(a0) * rx, ly0 = std::sin(a0) * ry;
             float lx1 = std::cos(a1) * rx, ly1 = std::sin(a1) * ry;
-            float x0 = cx + lx0 * ct - ly0 * st;
-            float y0 = cy + lx0 * st + ly0 * ct;
-            float x1 = cx + lx1 * ct - ly1 * st;
-            float y1 = cy + lx1 * st + ly1 * ct;
-            addLine(x0, y0, x1, y1, thick, ch, zOff, zOrd, extraGrp);
+            addLine(
+                cx + lx0 * ct - ly0 * st, cy + lx0 * st + ly0 * ct,
+                cx + lx1 * ct - ly1 * st, cy + lx1 * st + ly1 * ct,
+                thick, ch, zOff, zOrd, extraGrp
+            );
         }
     }
 
@@ -597,7 +599,6 @@ struct Builder {
 
     void addFish(float cx, float cy, float sz, int dir, int chBody, int chFin, int zOff, int zOrd) {
         float d = dir >= 0 ? 1.0f : -1.0f;
-        // Diamond fish body + forked tail + glowing dorsal + eye dot
         addRect(cx, cy, sz * 1.15f, sz * 0.72f, 45.0f, chBody, zOff, zOrd);
         addLine(cx - d * sz * 0.55f, cy, cx - d * sz * 1.15f, cy + sz * 0.52f, sz * 0.24f, chFin, zOff, zOrd - 1);
         addLine(cx - d * sz * 0.55f, cy, cx - d * sz * 1.15f, cy - sz * 0.52f, sz * 0.24f, chFin, zOff, zOrd - 1);
@@ -631,7 +632,6 @@ struct Builder {
     }
 };
 
-// Apply ColorActions immediately in editor memory so colors show before Play
 static void applyEditorColorAction(LevelEditorLayer* lel, int chID, RGB c, float op, bool blend) {
     if (!lel || !lel->m_levelSettings || !lel->m_levelSettings->m_effectManager) return;
     if (auto* ca = lel->m_levelSettings->m_effectManager->getColorAction(chID)) {
@@ -648,16 +648,12 @@ static void clearGeneratedDeco() {
     if (!lel || !lel->m_objects) return;
     std::vector<GameObject*> toRemove;
     for (auto* obj : CCArrayExt<GameObject*>(lel->m_objects)) {
-        if (hasVoxGroup(obj)) {
-            toRemove.push_back(obj);
-        }
+        if (hasVoxGroup(obj)) toRemove.push_back(obj);
     }
     for (auto* obj : toRemove) {
         lel->removeObject(obj, false);
     }
-    if (auto* ui = EditorUI::get()) {
-        ui->updateButtons();
-    }
+    if (auto* ui = EditorUI::get()) ui->updateButtons();
 }
 
 static int runAutoDeco() {
@@ -665,7 +661,6 @@ static int runAutoDeco() {
     auto* ui  = EditorUI::get();
     if (!lel || !lel->m_objects) return -1;
 
-    // Gather target objects (selection if present, otherwise whole level)
     std::vector<GameObject*> targets;
     if (ui) {
         if (auto* sel = ui->getSelectedObjects()) {
@@ -729,6 +724,8 @@ static int runAutoDeco() {
         }
     }
 
+    if (minX > maxX || minY > maxY) return 0;
+
     const auto& th = THEMES[vclamp(gCfg.themeIdx, 0, THEME_COUNT - 1)];
     const auto mode = static_cast<DecoMode>(gCfg.mode);
     const bool isPolos    = (mode == DecoMode::Polos);
@@ -748,7 +745,6 @@ static int runAutoDeco() {
 
     float glowAlpha = vclamp(0.14f + gCfg.glowLevel * 0.14f, 0.16f, 0.62f);
 
-    // 1. Setup Color Channels immediately + emit Color Triggers for persistence
     float trigX = minX - 150.0f;
     float trigY = maxY + 120.0f;
     auto pushCh = [&](int id, RGB c, float op, bool bl, int row) {
@@ -768,9 +764,8 @@ static int runAutoDeco() {
     pushCh(CH_MC3,  b.col.mc[3], 1.0f, true, 10);
     pushCh(CH_FISH, b.col.sec, 0.95f, true, 11);
 
-    // 2. SOLID BLOCKS: Seamless Continuous Merging!
+    // 1. SOLID BLOCKS: Seamless Continuous Merging
     if (gCfg.doBlk && !solidCells.empty()) {
-        // Group cells by row (gy) to merge horizontal solid fill strips
         std::unordered_map<int, std::vector<int>> rows;
         std::unordered_map<int, std::vector<int>> cols;
         for (const auto& c : solidCells) {
@@ -778,7 +773,6 @@ static int runAutoDeco() {
             cols[c.gx].push_back(c.gy);
         }
 
-        // 2a. Merged contiguous fill bars + 3D extrusion bevels
         for (auto& [gy, xs] : rows) {
             std::sort(xs.begin(), xs.end());
             int i = 0;
@@ -793,14 +787,11 @@ static int runAutoDeco() {
                 float cx = (x0 + x1) * 0.5f;
                 float w  = x1 - x0;
 
-                // Soft outer ambient backing glow around strip
                 if (gCfg.glowLevel >= 2 && b.can()) {
                     b.addRect(cx, cy, w + 10.0f * b.glowScale, CELL + 10.0f * b.glowScale, 0.0f, CH_GLOW, -1, -20);
                 }
-                // Dark base core fill (single merged rectangle!)
                 b.addRect(cx, cy, w + 0.6f, CELL + 0.6f, 0.0f, CH_FILL, 0, 1);
 
-                // 3D depth extrusion panel on exposed bottom/right
                 if (is3DMode && b.can(2)) {
                     b.addRect(cx + 6.0f, cy - 6.0f, w, CELL, 0.0f, CH_DARK, -1, -12);
                     if (isAnathema || mode == DecoMode::Mode3D) {
@@ -811,15 +802,12 @@ static int runAutoDeco() {
             }
         }
 
-        // 2b. Exposed-edge merged continuous borders + NEON GLOW!
         auto emitHorizEdge = [&](bool isTop) {
             int dy = isTop ? 1 : -1;
             for (auto& [gy, xs] : rows) {
                 std::vector<int> expX;
                 for (int gx : xs) {
-                    if (!gCfg.seamless || !solidSet.count(cellKey(gx, gy + dy))) {
-                        expX.push_back(gx);
-                    }
+                    if (!gCfg.seamless || !solidSet.count(cellKey(gx, gy + dy))) expX.push_back(gx);
                 }
                 if (expX.empty()) continue;
                 int i = 0;
@@ -834,7 +822,6 @@ static int runAutoDeco() {
                     int chG = b.pickAccent((x0 + x1) * 0.5f, y, false);
                     b.addGlowLine(x0, y, x1, y, isAnathema ? 2.8f : 3.2f, CH_CORE, chG, 0, 18);
 
-                    // Top edge surface details (Coral / Reef / Royal / Temple / Grass)
                     if (isTop && !isPolos && gCfg.detail >= 1) {
                         for (float px = x0 + 18.0f; px < x1 - 8.0f && b.can(3); px += (gCfg.detail >= 3 ? 42.0f : 72.0f)) {
                             int chA = b.pickAccent(px, y, true);
@@ -843,8 +830,7 @@ static int runAutoDeco() {
                             } else if (isReef) {
                                 b.addLine(px, y, px + 4.0f, y + 12.0f, 2.2f, chA, 0, 11);
                                 b.addLine(px + 4.0f, y + 12.0f, px - 2.0f, y + 24.0f, 1.8f, CH_CORE, 0, 12);
-                            } else if (th.pattern == 5 && (mode == DecoMode::Theme)) {
-                                // Royal / Temple crown trim like screenshot 1
+                            } else if (th.pattern == 5 && mode == DecoMode::Theme) {
                                 b.addLine(px - 6.0f, y, px - 6.0f, y + 7.0f, 1.8f, chA, 0, 13);
                                 b.addLine(px, y, px, y + 10.0f, 1.8f, CH_CORE, 0, 13);
                                 b.addLine(px + 6.0f, y, px + 6.0f, y + 7.0f, 1.8f, chA, 0, 13);
@@ -864,9 +850,7 @@ static int runAutoDeco() {
                 std::sort(ys.begin(), ys.end());
                 std::vector<int> expY;
                 for (int gy : ys) {
-                    if (!gCfg.seamless || !solidSet.count(cellKey(gx + dx, gy))) {
-                        expY.push_back(gy);
-                    }
+                    if (!gCfg.seamless || !solidSet.count(cellKey(gx + dx, gy))) expY.push_back(gy);
                 }
                 if (expY.empty()) continue;
                 int i = 0;
@@ -890,16 +874,12 @@ static int runAutoDeco() {
         emitVertEdge(false);
         emitVertEdge(true);
 
-        // 2c. Continuous world-space interior patterns (flows seamlessly across blocks!)
         if (!isPolos && gCfg.detail >= 1) {
-            // Horizontal continuous wave/circuit/frame lines spanning entire merged rows
             for (auto& [gy, xs] : rows) {
                 int i = 0;
                 while (i < static_cast<int>(xs.size())) {
                     int s = xs[i], e = xs[i];
-                    while (i + 1 < static_cast<int>(xs.size()) && xs[i + 1] == e + 1) {
-                        e = xs[++i];
-                    }
+                    while (i + 1 < static_cast<int>(xs.size()) && xs[i + 1] == e + 1) e = xs[++i];
                     float x0 = s * CELL + 4.0f;
                     float x1 = (e + 1) * CELL - 4.0f;
                     float cy = gy * CELL + 15.0f;
@@ -907,14 +887,12 @@ static int runAutoDeco() {
                     int chS = b.pickAccent((x0 + x1) * 0.5f, cy, true);
 
                     if (isAnathema) {
-                        // Continuous dark structural steel trusses across merged interior
                         b.addLine(x0, cy + 7.0f, x1, cy + 7.0f, 2.0f, chS, 0, 6);
                         b.addLine(x0, cy - 7.0f, x1, cy - 7.0f, 2.0f, chS, 0, 6);
                         for (float px = x0 + 14.0f; px < x1 - 12.0f && b.can(); px += 38.0f) {
                             b.addLine(px, cy - 11.0f, px + 14.0f, cy + 11.0f, 1.8f, chP, 0, 7);
                         }
                     } else if (th.pattern == 6) {
-                        // Seamless flowing PCB circuit bus across blocks!
                         float offset = ((gy % 2 == 0) ? -5.0f : 5.0f);
                         b.addLine(x0, cy + offset, x1, cy + offset, 2.0f, chP, 0, 6);
                         for (float px = x0 + 16.0f; px < x1 - 14.0f && b.can(2); px += 46.0f) {
@@ -922,7 +900,6 @@ static int runAutoDeco() {
                             b.addRect(px + 10.0f, cy - offset, 4.5f, 4.5f, 45.0f, CH_CORE, 0, 8);
                         }
                     } else if (th.pattern == 8 || b.col.multi) {
-                        // Continuous neon diagonal cyber slashes (like 17 Neon & rainbow photo!)
                         float step = (gCfg.detail >= 3) ? 18.0f : 28.0f;
                         for (float px = x0; px < x1 - 4.0f && b.can(); px += step) {
                             float topX = std::min(px + 11.0f, x1);
@@ -930,13 +907,11 @@ static int runAutoDeco() {
                             b.addLine(px, cy - 12.0f, topX, cy + 12.0f, 2.6f, cSlash, 0, 6);
                         }
                     } else if (th.pattern == 5) {
-                        // Temple / Royal continuous square-in-square pattern (like screenshot 1!)
                         for (float px = x0 + 11.0f; px < x1 - 8.0f && b.can(2); px += 30.0f) {
                             b.addDiamond(px, cy, 8.0f, 8.0f, 2.0f, chP, 0, 6);
                             b.addRect(px, cy, 5.0f, 5.0f, 45.0f, CH_CORE, 0, 7);
                         }
                     } else if (th.pattern == 9 || isReef || isCoral) {
-                        // Flowing horizontal caustic wave lines
                         float step = 22.0f;
                         for (float px = x0; px + step <= x1 && b.can(); px += step) {
                             float yA = cy + std::sin(px * 0.08f + gy) * 6.0f;
@@ -944,7 +919,6 @@ static int runAutoDeco() {
                             b.addLine(px, yA, px + step, yB, 2.2f, chS, 0, 6);
                         }
                     } else if (th.pattern == 2 || th.pattern == 7) {
-                        // Lava / Thunder / Gothic jagged energy line across merged span
                         float step = 26.0f;
                         for (float px = x0; px + step <= x1 && b.can(); px += step) {
                             float yA = cy + (((static_cast<int>(px / step) + gy) % 2 == 0) ? -6.0f : 6.0f);
@@ -952,7 +926,6 @@ static int runAutoDeco() {
                             b.addLine(px, yA, px + step, yB, 2.0f, chP, 0, 6);
                         }
                     } else {
-                        // Continuous diamond / grid lattice
                         b.addLine(x0, cy, x1, cy, 1.5f, chS, 0, 5);
                         for (float px = x0 + 15.0f; px < x1 - 10.0f && b.can(4); px += 36.0f) {
                             b.addDiamond(px, cy, 9.0f, 9.0f, 1.8f, chP, 0, 6);
@@ -964,17 +937,15 @@ static int runAutoDeco() {
         }
     }
 
-    // 3. SLOPES: Glowing triangle fill + truss diagonal
+    // 2. SLOPES
     if (gCfg.doSlp) {
         for (auto* obj : slopes) {
             if (!b.can(6)) break;
             CCPoint p = obj->getPosition();
             int chP = b.pickAccent(p.x, p.y, false);
             int chS = b.pickAccent(p.x, p.y, true);
-            bool fx = obj->isFlipX();
-            bool fy = obj->isFlipY();
-            float sx = fx ? -15.0f : 15.0f;
-            float sy = fy ? -15.0f : 15.0f;
+            float sx = obj->isFlipX() ? -15.0f : 15.0f;
+            float sy = obj->isFlipY() ? -15.0f : 15.0f;
             float xA = p.x - sx, yA = p.y - sy;
             float xB = p.x + sx, yB = p.y - sy;
             float xC = p.x - sx, yC = p.y + sy;
@@ -985,13 +956,12 @@ static int runAutoDeco() {
         }
     }
 
-    // 4. SPIKES: Multi-layered glowing triangle + diamond core
+    // 3. SPIKES
     if (gCfg.doSpk) {
         for (auto* obj : spikes) {
             if (!b.can(8)) break;
             CCPoint p = obj->getPosition();
-            float r = obj->getRotation();
-            float rad = -r * (PI / 180.0f);
+            float rad = -obj->getRotation() * (PI / 180.0f);
             float cs = std::cos(rad), sn = std::sin(rad);
             auto rotPt = [&](float lx, float ly) -> CCPoint {
                 return ccp(p.x + lx * cs - ly * sn, p.y + lx * sn + ly * cs);
@@ -1009,7 +979,7 @@ static int runAutoDeco() {
         }
     }
 
-    // 5. SAWBLADES: Concentric neon rings + teeth + Rotate Trigger!
+    // 4. SAWBLADES + Rotate Trigger
     if (gCfg.doSaw) {
         for (auto* obj : saws) {
             if (!b.can(20)) break;
@@ -1021,19 +991,17 @@ static int runAutoDeco() {
             int ctrGrp = (sawGrp > 0 && b.nextGrp < 980) ? b.nextGrp++ : 0;
 
             b.addRect(p.x, p.y, rad * 0.45f, rad * 0.45f, 45.0f, CH_DARK, 0, 14, ctrGrp);
-            if (sawGrp > 0) {
-                b.addRect(p.x, p.y, rad * 0.25f, rad * 0.25f, 0.0f, CH_CORE, 0, 16, sawGrp);
-            }
+            if (sawGrp > 0) b.addRect(p.x, p.y, rad * 0.25f, rad * 0.25f, 0.0f, CH_CORE, 0, 16, sawGrp);
             b.addRing(p.x, p.y, rad * 0.85f, rad * 0.85f, 0.0f, 3.2f, 12, chP, 0, 15, sawGrp);
             b.addRing(p.x, p.y, rad * 0.56f, rad * 0.56f, 0.0f, 2.4f, 10, chS, 0, 16, sawGrp);
             int teeth = (gCfg.detail >= 2) ? 8 : 6;
             for (int t = 0; t < teeth && b.can(); ++t) {
                 float a = (2.0f * PI * t) / teeth;
-                float tx = p.x + std::cos(a) * rad * 1.05f;
-                float ty = p.y + std::sin(a) * rad * 1.05f;
-                float ix = p.x + std::cos(a) * rad * 0.35f;
-                float iy = p.y + std::sin(a) * rad * 0.35f;
-                b.addLine(ix, iy, tx, ty, 3.0f, CH_CORE, 0, 17, sawGrp);
+                b.addLine(
+                    p.x + std::cos(a) * rad * 0.35f, p.y + std::sin(a) * rad * 0.35f,
+                    p.x + std::cos(a) * rad * 1.05f, p.y + std::sin(a) * rad * 1.05f,
+                    3.0f, CH_CORE, 0, 17, sawGrp
+                );
             }
             if (sawGrp > 0 && ctrGrp > 0) {
                 b.addRotateTrigger(sawGrp, ctrGrp, minX - 90.0f, p.y);
@@ -1041,7 +1009,7 @@ static int runAutoDeco() {
         }
     }
 
-    // 6. ORBS: Glowing double rings + diamond aura
+    // 5. ORBS
     if (gCfg.doOrb) {
         for (auto* obj : orbs) {
             if (!b.can(12)) break;
@@ -1056,7 +1024,7 @@ static int runAutoDeco() {
         }
     }
 
-    // 7. PADS: Glowing launch strip + floating sparks
+    // 6. PADS
     if (gCfg.doPad) {
         for (auto* obj : pads) {
             if (!b.can(6)) break;
@@ -1068,7 +1036,7 @@ static int runAutoDeco() {
         }
     }
 
-    // 8. PORTALS: Tall neon energy ring frame
+    // 7. PORTALS
     if (gCfg.doPrt) {
         for (auto* obj : portals) {
             if (!b.can(12)) break;
@@ -1079,7 +1047,7 @@ static int runAutoDeco() {
         }
     }
 
-    // 9. BLACKHOLE: Iconic core sphere + concentric halos + tilted accretion rings (like screenshot 7!)
+    // 8. BLACKHOLE
     if (isBHole && b.can(40)) {
         float span = std::max(300.0f, maxX - minX);
         int bhCount = (span > 1600.0f) ? 2 : 1;
@@ -1087,27 +1055,25 @@ static int runAutoDeco() {
             float bx = minX + span * ((i + 0.5f) / bhCount);
             float by = (minY + maxY) * 0.5f + 55.0f;
             float r = 74.0f;
-            // Pure black center event horizon sphere (approximated with rotated squares)
             b.addRect(bx, by, r * 1.48f, r * 1.48f, 0.0f, CH_DARK, -2, -30);
             b.addRect(bx, by, r * 1.48f, r * 1.48f, 45.0f, CH_DARK, -2, -30);
-            // Outer glowing concentric halos
             b.addRing(bx, by, r * 1.15f, r * 1.15f, 0.0f, 4.5f, 18, CH_GLOW, -2, -25);
             b.addRing(bx, by, r * 1.04f, r * 1.04f, 0.0f, 3.0f, 18, CH_PRIM, -2, -22);
             b.addRing(bx, by, r * 1.38f, r * 1.38f, 0.0f, 2.2f, 16, CH_SEC,  -2, -24);
-            // Tilted elliptical accretion disks (signature look!)
             b.addRing(bx, by, r * 2.15f, r * 0.42f, 12.0f, 5.5f, 20, CH_GLOW, -2, -20);
             b.addRing(bx, by, r * 2.05f, r * 0.36f, 12.0f, 3.0f, 20, CH_CORE, -2, -18);
             b.addRing(bx, by, r * 1.82f, r * 0.28f, 12.0f, 2.2f, 18, CH_PRIM, -2, -19);
         }
     }
 
-    // 10. FISH SCHOOLS & REEF KELP (restored!)
+    // 9. FISH SCHOOLS & REEF
     if ((isFish || isReef) && b.can(20)) {
         float span = std::max(240.0f, maxX - minX);
+        int hRange = std::max(90, static_cast<int>(maxY - minY + 60.0f));
         int count = vclamp(static_cast<int>(span / 180.0f), 3, 12);
         for (int i = 0; i < count && b.can(7); ++i) {
             float fx = minX + 60.0f + (span - 90.0f) * (i / static_cast<float>(std::max(1, count - 1)));
-            float fy = minY + 45.0f + ((i * 67) % std::max(90, static_cast<int>(maxY - minY + 60)));
+            float fy = minY + 45.0f + ((i * 67) % hRange);
             int chB = b.pickAccent(fx, fy, (i % 2) == 0);
             int chF = b.pickAccent(fx, fy, (i % 2) == 1);
             b.addFish(fx, fy, 11.0f + (i % 3) * 3.5f, (i % 2 == 0) ? 1 : -1, chB, chF, -1, -8);
@@ -1118,10 +1084,11 @@ static int runAutoDeco() {
         }
     }
 
-    // 11. MULTICOLOR AIR BEAMS, GLOWING DIAMONDS & PIXEL SPARKLES (matches screenshot 8!)
+    // 10. MULTICOLOR AIR BEAMS & DIAMOND SPARKLES
     if ((gCfg.doFX || gCfg.airBeams || b.col.multi) && b.can(16)) {
         float span = std::max(240.0f, maxX - minX);
         float height = std::max(240.0f, maxY - minY + 200.0f);
+        int hRange = std::max(120, static_cast<int>(maxY - minY + 110.0f));
         float midY = (minY + maxY) * 0.5f;
 
         if (gCfg.airBeams) {
@@ -1137,7 +1104,7 @@ static int runAutoDeco() {
         int decoCount = vclamp(static_cast<int>(span / 85.0f), 4, 24);
         for (int i = 0; i < decoCount && b.can(5); ++i) {
             float dx = minX + (span * i) / std::max(1, decoCount - 1) + ((i % 3) - 1) * 18.0f;
-            float dy = minY + ((i * 73) % std::max(120, static_cast<int>(maxY - minY + 110)));
+            float dy = minY + ((i * 73) % hRange);
             int chD = b.pickAccent(dx, dy, (i % 2) == 1);
             if (b.col.multi || i % 2 == 0) {
                 b.addDiamond(dx, dy, 12.0f, 20.0f, 2.0f, chD, -2, -16);
@@ -1157,24 +1124,23 @@ static int runAutoDeco() {
 }
 
 // =========================================================================
-// Safe CCDrawNode Vector Helpers (compatible with Cocos2d-x 2.2)
+// Safe CCDrawNode Vector Helpers (CCW winding, Cocos2d-x 2.2 safe)
 // =========================================================================
 
 static void dnRect(CCDrawNode* dn, float x, float y, float w, float h, ccColor4F fill, float bw = 0.0f, ccColor4F border = ccc4f(0, 0, 0, 0)) {
-    CCPoint v[4] = {
-        ccp(x, y), ccp(x + w, y), ccp(x + w, y + h), ccp(x, y + h)
-    };
+    if (!dn || w <= 0.1f || h <= 0.1f) return;
+    CCPoint v[4] = { ccp(x, y), ccp(x + w, y), ccp(x + w, y + h), ccp(x, y + h) };
     dn->drawPolygon(v, 4, fill, bw, border);
 }
 
 static void dnDiamond(CCDrawNode* dn, float cx, float cy, float rx, float ry, ccColor4F fill, float bw, ccColor4F border) {
-    CCPoint v[4] = {
-        ccp(cx, cy + ry), ccp(cx + rx, cy), ccp(cx, cy - ry), ccp(cx - rx, cy)
-    };
+    if (!dn || rx <= 0.1f || ry <= 0.1f) return;
+    CCPoint v[4] = { ccp(cx, cy + ry), ccp(cx - rx, cy), ccp(cx, cy - ry), ccp(cx + rx, cy) };
     dn->drawPolygon(v, 4, fill, bw, border);
 }
 
 static void dnEllipseRing(CCDrawNode* dn, float cx, float cy, float rx, float ry, float tiltDeg, float thick, int segs, ccColor4F col) {
+    if (!dn) return;
     float tilt = tiltDeg * (PI / 180.0f);
     float ct = std::cos(tilt), st = std::sin(tilt);
     for (int i = 0; i < segs; ++i) {
@@ -1190,8 +1156,8 @@ static void dnEllipseRing(CCDrawNode* dn, float cx, float cy, float rx, float ry
     }
 }
 
-// Accurate continuous preview matching real output!
 static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, float h, int themeIdx, int mode, int palIdx, bool detailed) {
+    if (!dn || w <= 2.0f || h <= 2.0f) return;
     const auto& th = THEMES[vclamp(themeIdx, 0, THEME_COUNT - 1)];
     ActiveColors ac = resolveColors(themeIdx, mode, palIdx);
     const auto dm = static_cast<DecoMode>(mode);
@@ -1203,10 +1169,8 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
     bool isFish  = (dm == DecoMode::Fish) || (detailed && gCfg.doFish);
     bool is3D    = (dm == DecoMode::Mode3D) || (detailed && gCfg.do3D);
 
-    // BG box + accent border
-    dnRect(dn, ox, oy, w, h, toC4F(ac.bg, 1.0f), 1.0f, toC4F(ac.prim, 0.55f));
+    dnRect(dn, ox, oy, w, h, toC4F(ac.bg, 1.0f), 0.9f, toC4F(ac.prim, 0.55f));
 
-    // Ambient air rays if detailed & multicolor/FX
     if (detailed && (gCfg.airBeams || ac.multi)) {
         for (int i = 0; i < 6; ++i) {
             float rx = ox + w * (0.12f + i * 0.15f);
@@ -1215,25 +1179,19 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
         }
     }
 
-    // Connected multi-block strip (NO internal cell borders!)
     float bx = ox + w * 0.08f;
     float by = oy + h * 0.18f;
     float bw = detailed ? w * 0.58f : w * 0.84f;
     float bh = h * (detailed ? 0.34f : 0.42f);
+    float gThick = detailed ? (1.6f + gCfg.glowLevel * 0.9f) : 1.2f;
 
-    float gThick = detailed ? (1.6f + gCfg.glowLevel * 0.9f) : 1.4f;
-
-    // 3D shadow panel behind connected strip
     if (is3D) {
-        dnRect(dn, bx + 4.0f, by - 4.0f, bw, bh, toC4F({3, 2, 8}, 0.82f), 0.0f);
+        dnRect(dn, bx + 3.0f, by - 3.0f, bw, bh, toC4F({3, 2, 8}, 0.82f), 0.0f);
     }
 
-    // Soft outer glow halo around entire merged strip
     dnRect(dn, bx - gThick, by - gThick, bw + gThick * 2.0f, bh + gThick * 2.0f, toC4F(ac.glow, 0.24f), 0.0f);
-    // Dark continuous fill (seamless!)
     dnRect(dn, bx, by, bw, bh, toC4F(ac.fill, 0.95f), 0.0f);
 
-    // Continuous flowing interior pattern
     if (!isPolos) {
         int pat = th.pattern;
         if (isAna) {
@@ -1244,78 +1202,71 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
             }
         } else if (pat == 6) {
             float yMid = by + bh * 0.5f;
-            dn->drawSegment(ccp(bx + 2, yMid + 3), ccp(bx + bw - 2, yMid + 3), 0.9f, toC4F(ac.prim, 0.9f));
-            for (float px = bx + 8; px < bx + bw - 10; px += 16) {
-                dn->drawSegment(ccp(px, yMid + 3), ccp(px + 5, yMid - 3), 0.9f, toC4F(ac.sec, 0.9f));
-                dnDiamond(dn, px + 5, yMid - 3, 2.0f, 2.0f, toC4F(ac.core, 1.0f), 0.0f, toC4F(ac.core, 0));
+            dn->drawSegment(ccp(bx + 2, yMid + 2.5f), ccp(bx + bw - 2, yMid + 2.5f), 0.8f, toC4F(ac.prim, 0.9f));
+            for (float px = bx + 8; px < bx + bw - 10; px += 15) {
+                dn->drawSegment(ccp(px, yMid + 2.5f), ccp(px + 4, yMid - 2.5f), 0.8f, toC4F(ac.sec, 0.9f));
+                dnDiamond(dn, px + 4, yMid - 2.5f, 1.8f, 1.8f, toC4F(ac.core, 1.0f), 0.0f, toC4F(ac.core, 0));
             }
         } else if (pat == 8 || ac.multi) {
             float step = detailed ? 9.0f : 7.0f;
             int idx = 0;
             for (float px = bx + 3; px < bx + bw - 6; px += step, ++idx) {
                 RGB sc = ac.multi ? ac.mc[idx & 3] : ((idx & 1) ? ac.sec : ac.prim);
-                dn->drawSegment(ccp(px, by + 2), ccp(std::min(px + 5.0f, bx + bw - 2), by + bh - 2), 1.1f, toC4F(sc, 0.92f));
+                dn->drawSegment(ccp(px, by + 1.5f), ccp(std::min(px + 4.5f, bx + bw - 2), by + bh - 1.5f), 1.0f, toC4F(sc, 0.92f));
             }
         } else if (pat == 5) {
             for (float px = bx + 8; px < bx + bw - 6; px += 13) {
-                dnDiamond(dn, px, by + bh * 0.5f, 3.2f, 3.2f, toC4F({0, 0, 0}, 0), 0.8f, toC4F(ac.prim, 0.9f));
-                dnRect(dn, px - 1.2f, by + bh * 0.5f - 1.2f, 2.4f, 2.4f, toC4F(ac.core, 1.0f));
+                dnDiamond(dn, px, by + bh * 0.5f, 2.8f, 2.8f, toC4F({0, 0, 0}, 0), 0.7f, toC4F(ac.prim, 0.9f));
+                dnRect(dn, px - 1.0f, by + bh * 0.5f - 1.0f, 2.0f, 2.0f, toC4F(ac.core, 1.0f));
             }
         } else if (pat == 9 || isReef || isCoral) {
             float step = 7.0f;
             for (float px = bx + 2; px + step < bx + bw - 2; px += step) {
                 float y0 = by + bh * 0.5f + std::sin(px * 0.25f) * bh * 0.22f;
                 float y1 = by + bh * 0.5f + std::sin((px + step) * 0.25f) * bh * 0.22f;
-                dn->drawSegment(ccp(px, y0), ccp(px + step, y1), 0.9f, toC4F(ac.sec, 0.9f));
+                dn->drawSegment(ccp(px, y0), ccp(px + step, y1), 0.8f, toC4F(ac.sec, 0.9f));
             }
         } else {
             dn->drawSegment(ccp(bx + 2, by + bh * 0.5f), ccp(bx + bw - 2, by + bh * 0.5f), 0.6f, toC4F(ac.sec, 0.5f));
-            for (float px = bx + 9; px < bx + bw - 6; px += 14) {
-                dnDiamond(dn, px, by + bh * 0.5f, 3.4f, 3.4f, toC4F({0, 0, 0}, 0), 0.7f, toC4F(ac.prim, 0.9f));
+            for (float px = bx + 8; px < bx + bw - 6; px += 13) {
+                dnDiamond(dn, px, by + bh * 0.5f, 2.8f, 2.8f, toC4F({0, 0, 0}, 0), 0.65f, toC4F(ac.prim, 0.9f));
             }
         }
     }
 
-    // Continuous outer neon rim around merged strip (zero internal boxes!)
     RGB edgeL = ac.multi ? ac.mc[0] : ac.prim;
     RGB edgeR = ac.multi ? ac.mc[3] : ac.prim;
-    dn->drawSegment(ccp(bx, by + bh), ccp(bx + bw * 0.5f, by + bh), 1.3f, toC4F(edgeL, 1.0f));
-    dn->drawSegment(ccp(bx + bw * 0.5f, by + bh), ccp(bx + bw, by + bh), 1.3f, toC4F(edgeR, 1.0f));
-    dn->drawSegment(ccp(bx, by), ccp(bx + bw, by), 1.1f, toC4F(ac.prim, 0.95f));
-    dn->drawSegment(ccp(bx, by), ccp(bx, by + bh), 1.1f, toC4F(edgeL, 1.0f));
-    dn->drawSegment(ccp(bx + bw, by), ccp(bx + bw, by + bh), 1.1f, toC4F(edgeR, 1.0f));
-    // Thin white neon core top line
-    dn->drawSegment(ccp(bx, by + bh), ccp(bx + bw, by + bh), 0.5f, toC4F(ac.core, 0.95f));
+    dn->drawSegment(ccp(bx, by + bh), ccp(bx + bw * 0.5f, by + bh), 1.2f, toC4F(edgeL, 1.0f));
+    dn->drawSegment(ccp(bx + bw * 0.5f, by + bh), ccp(bx + bw, by + bh), 1.2f, toC4F(edgeR, 1.0f));
+    dn->drawSegment(ccp(bx, by), ccp(bx + bw, by), 1.0f, toC4F(ac.prim, 0.95f));
+    dn->drawSegment(ccp(bx, by), ccp(bx, by + bh), 1.0f, toC4F(edgeL, 1.0f));
+    dn->drawSegment(ccp(bx + bw, by), ccp(bx + bw, by + bh), 1.0f, toC4F(edgeR, 1.0f));
+    dn->drawSegment(ccp(bx, by + bh), ccp(bx + bw, by + bh), 0.45f, toC4F(ac.core, 0.95f));
 
-    // Top details for Coral / Reef / Royal
     if (isCoral) {
-        for (float px = bx + 10; px < bx + bw - 8; px += 18) {
-            dn->drawSegment(ccp(px, by + bh), ccp(px + 2, by + bh + 7), 1.0f, toC4F(ac.prim, 0.95f));
-            dn->drawSegment(ccp(px + 1, by + bh + 4), ccp(px - 3, by + bh + 8), 0.8f, toC4F(ac.sec, 0.95f));
+        for (float px = bx + 9; px < bx + bw - 8; px += 16) {
+            dn->drawSegment(ccp(px, by + bh), ccp(px + 2, by + bh + 5), 0.9f, toC4F(ac.prim, 0.95f));
+            dn->drawSegment(ccp(px + 1, by + bh + 3), ccp(px - 2, by + bh + 6), 0.7f, toC4F(ac.sec, 0.95f));
         }
     } else if (isReef) {
-        for (float px = bx + 8; px < bx + bw - 8; px += 16) {
-            dn->drawSegment(ccp(px, by + bh), ccp(px + 2, by + bh + 5), 0.9f, toC4F(ac.sec, 0.9f));
-            dn->drawSegment(ccp(px + 2, by + bh + 5), ccp(px - 1, by + bh + 10), 0.8f, toC4F(ac.prim, 0.9f));
+        for (float px = bx + 8; px < bx + bw - 8; px += 15) {
+            dn->drawSegment(ccp(px, by + bh), ccp(px + 2, by + bh + 4), 0.8f, toC4F(ac.sec, 0.9f));
+            dn->drawSegment(ccp(px + 2, by + bh + 4), ccp(px - 1, by + bh + 7), 0.7f, toC4F(ac.prim, 0.9f));
         }
     }
 
-    // Extra elements on the main large preview!
     if (detailed) {
-        // Spike on block edge
         float sx = bx + bw * 0.28f;
         CCPoint sp[3] = { ccp(sx - 7, by + bh), ccp(sx + 7, by + bh), ccp(sx, by + bh + 14) };
         dn->drawPolygon(sp, 3, toC4F(ac.fill, 0.9f), 1.1f, toC4F(ac.multi ? ac.mc[1] : ac.prim, 1.0f));
         dnDiamond(dn, sx, by + bh + 5.0f, 2.0f, 3.0f, toC4F(ac.core, 0.9f), 0.0f, toC4F(ac.core, 0));
 
-        // Glowing sawblade on right
         float sawX = ox + w * 0.82f;
         float sawY = oy + h * 0.34f;
         dnEllipseRing(dn, sawX, sawY, 12.0f, 12.0f, 0.0f, 1.8f, 12, toC4F(ac.glow, 0.35f));
         dnEllipseRing(dn, sawX, sawY, 10.0f, 10.0f, 0.0f, 1.1f, 12, toC4F(ac.multi ? ac.mc[2] : ac.prim, 1.0f));
         dnEllipseRing(dn, sawX, sawY, 5.5f, 5.5f, 0.0f, 0.9f, 10, toC4F(ac.sec, 1.0f));
 
-        // Blackhole preview in sky
         if (isBH) {
             float bhx = ox + w * 0.56f;
             float bhy = oy + h * 0.72f;
@@ -1325,7 +1276,6 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
             dnEllipseRing(dn, bhx, bhy, 18.0f, 3.2f, 12.0f, 0.6f, 16, toC4F(ac.core, 0.9f));
         }
 
-        // Swimming fish preview
         if (isFish || isReef) {
             float fx = ox + w * 0.74f;
             float fy = oy + h * 0.74f;
@@ -1334,7 +1284,6 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
             dn->drawSegment(ccp(fx - 5.5f, fy), ccp(fx - 10.0f, fy - 3.5f), 0.9f, toC4F(ac.prim, 0.95f));
         }
 
-        // Rainbow diamond sparkles
         if (ac.multi) {
             dnDiamond(dn, ox + w * 0.16f, oy + h * 0.76f, 3.8f, 6.5f, toC4F({0, 0, 0}, 0), 0.8f, toC4F(ac.mc[1], 0.95f));
             dnDiamond(dn, ox + w * 0.30f, oy + h * 0.82f, 3.0f, 5.2f, toC4F({0, 0, 0}, 0), 0.8f, toC4F(ac.mc[3], 0.95f));
@@ -1343,25 +1292,47 @@ static void drawAccuratePreview(CCDrawNode* dn, float ox, float oy, float w, flo
 }
 
 // =========================================================================
-// Futuristic 4-Tab Popup UI (CCLayerColor base -> safe on ALL Geode versions)
+// Safe High-Priority Menu (NO td->setPriority() calls -> ZERO crash!)
+// =========================================================================
+
+class VoxMenu : public CCMenu {
+public:
+    static VoxMenu* create() {
+        auto* ret = new VoxMenu();
+        if (ret && ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+        CC_SAFE_DELETE(ret);
+        return nullptr;
+    }
+
+    void registerWithTouchDispatcher() override {
+        if (auto* td = CCDirector::sharedDirector()->getTouchDispatcher()) {
+            td->addTargetedDelegate(this, -502, true);
+        }
+    }
+};
+
+// =========================================================================
+// Futuristic 4-Tab Popup UI (Crash-Free + Low GPU Overhead)
 // =========================================================================
 
 class VoxPopup : public CCLayerColor {
 private:
     int m_tab = 0; // 0=Deco, 1=Object Limit, 2=Color, 3=Settings
+    bool m_pendingRebuild = false;
+    bool m_pendingClose   = false;
     CCLayer* m_content = nullptr;
-    CCDrawNode* m_frameDN = nullptr;
     CCLabelBMFont* m_statusLbl = nullptr;
-    std::vector<CCMenu*> m_menus;
     float m_pw = 470.0f;
     float m_ph = 278.0f;
     float m_px = 0.0f;
     float m_py = 0.0f;
 
-    CCMenu* makeMenu() {
-        auto* m = CCMenu::create();
-        m->setPosition(ccp(0, 0));
-        m_menus.push_back(m);
+    VoxMenu* makeMenu() {
+        auto* m = VoxMenu::create();
+        m->setPosition(ccp(0.0f, 0.0f));
         return m;
     }
 
@@ -1372,18 +1343,25 @@ private:
         root->setContentSize(CCSizeMake(w, h));
         root->setAnchorPoint(ccp(0.5f, 0.5f));
 
-        auto* dn = CCDrawNode::create();
-        dnRect(dn, 0, 0, w, h, toC4F(bg, 0.95f), 1.2f, toC4F(border, 0.95f));
-        // Subtle top futuristic highlight line
-        dn->drawSegment(ccp(2, h - 1.5f), ccp(w - 2, h - 1.5f), 0.5f, toC4F(brighten(border, 1.35f), 0.55f));
-        root->addChild(dn);
+        auto* bd = CCLayerColor::create(toC4B(border, 242), w, h);
+        bd->setPosition(ccp(0.0f, 0.0f));
+        root->addChild(bd);
+
+        float pad = 1.3f;
+        auto* fill = CCLayerColor::create(toC4B(bg, 248), w - pad * 2.0f, h - pad * 2.0f);
+        fill->setPosition(ccp(pad, pad));
+        root->addChild(fill);
+
+        auto* hi = CCLayerColor::create(toC4B(brighten(border, 1.35f), 140), w - 4.0f, 1.0f);
+        hi->setPosition(ccp(2.0f, h - 2.3f));
+        root->addChild(hi);
 
         auto* lbl = CCLabelBMFont::create(text, "bigFont.fnt");
         lbl->setPosition(ccp(w * 0.5f, h * 0.5f + 0.5f));
         lbl->setColor(toC3(txtCol));
         float maxW = w - 8.0f;
         lbl->setScale(fScale);
-        if (lbl->getScaledContentSize().width > maxW) {
+        if (lbl->getScaledContentSize().width > maxW && maxW > 0.0f) {
             lbl->setScale(fScale * (maxW / lbl->getScaledContentSize().width));
         }
         root->addChild(lbl);
@@ -1409,50 +1387,56 @@ private:
         std::string s = std::to_string(gCfg.themeIdx + 1) + " " + th.name
                       + " | " + MODE_NAMES[vclamp(gCfg.mode, 0, MODE_COUNT - 1)]
                       + " | " + std::to_string(gCfg.objLimit)
-                      + (gCfg.doMulti || gCfg.paletteIdx == 1 ? " | MULTI" : "");
+                      + ((gCfg.doMulti || gCfg.paletteIdx == 1) ? " | MULTI" : "");
         m_statusLbl->setString(s.c_str());
     }
 
-    void syncPriorities() {
-        auto* td = CCDirector::sharedDirector()->getTouchDispatcher();
-        if (!td) return;
-        td->setPriority(-450, this);
-        for (auto* m : m_menus) {
-            if (m) td->setPriority(-500, m);
+    void requestRebuild() {
+        if (!m_pendingRebuild && !m_pendingClose) {
+            m_pendingRebuild = true;
+            this->scheduleOnce(schedule_selector(VoxPopup::onDeferredRebuild), 0.0f);
         }
     }
 
+    void onDeferredRebuild(float) {
+        m_pendingRebuild = false;
+        if (!m_pendingClose) rebuild();
+    }
+
+    void onDeferredClose(float) {
+        saveCfg();
+        this->removeFromParentAndCleanup(true);
+    }
+
     void rebuild() {
-        m_menus.clear();
         if (m_content) {
             m_content->removeFromParentAndCleanup(true);
             m_content = nullptr;
         }
+        m_statusLbl = nullptr;
+
         m_content = CCLayer::create();
         this->addChild(m_content, 5);
 
         ActiveColors ac = resolveColors(gCfg.themeIdx, gCfg.mode, gCfg.paletteIdx);
 
-        // Panel backdrop + futuristic double glowing frame
+        // Single CCDrawNode for outer frame + header/footer neon lines
         auto* bgDN = CCDrawNode::create();
         dnRect(bgDN, m_px - 3, m_py - 3, m_pw + 6, m_ph + 6, toC4F(ac.prim, 0.16f), 0.0f);
         dnRect(bgDN, m_px, m_py, m_pw, m_ph, toC4F({9, 10, 20}, 0.96f), 1.6f, toC4F(ac.prim, 0.92f));
-        // Header neon strip
         dnRect(bgDN, m_px + 2, m_py + m_ph - 29, m_pw - 4, 27, toC4F({18, 12, 34}, 0.95f), 0.0f);
         bgDN->drawSegment(ccp(m_px + 4, m_py + m_ph - 29), ccp(m_px + m_pw - 4, m_py + m_ph - 29), 1.2f, toC4F(ac.sec, 0.85f));
-        // Footer divider
         bgDN->drawSegment(ccp(m_px + 8, m_py + 33), ccp(m_px + m_pw - 8, m_py + 33), 0.8f, toC4F(ac.prim, 0.45f));
         m_content->addChild(bgDN);
 
-        // Title + Close + Language toggle
-        addLbl(m_content, "VOX AUTO DECO v10.0", m_px + m_pw * 0.5f, m_py + m_ph - 15, 0.52f, {255, 215, 70});
+        addLbl(m_content, "VOX AUTO DECO v10.1", m_px + m_pw * 0.5f, m_py + m_ph - 15, 0.50f, {255, 215, 70});
 
         auto* headerMenu = makeMenu();
         headerMenu->addChild(makeBtn("X", m_px + m_pw - 18, m_py + m_ph - 15, 24, 20,
-                                     {65, 16, 30}, {255, 70, 110}, {255, 220, 230}, 0.42f,
+                                     {65, 16, 30}, {255, 70, 110}, {255, 220, 230}, 0.40f,
                                      menu_selector(VoxPopup::onClose)));
         headerMenu->addChild(makeBtn(LANG_CODES[vclamp(gCfg.lang, 0, 3)], m_px + 28, m_py + m_ph - 15, 36, 18,
-                                     {20, 24, 48}, ac.sec, {220, 245, 255}, 0.34f,
+                                     {20, 24, 48}, ac.sec, {220, 245, 255}, 0.32f,
                                      menu_selector(VoxPopup::onLangCycle)));
         m_content->addChild(headerMenu);
 
@@ -1467,12 +1451,11 @@ private:
             RGB tBg = active ? mixRGB(ac.prim, {22, 16, 40}, 0.60f) : RGB{18, 18, 32};
             RGB tBd = active ? ac.core : ac.prim;
             RGB tTx = active ? RGB{255, 255, 255} : RGB{165, 175, 205};
-            tabMenu->addChild(makeBtn(tr(i), tx, tabY, tabW, 21, tBg, tBd, tTx, 0.34f,
+            tabMenu->addChild(makeBtn(tr(i), tx, tabY, tabW, 21, tBg, tBd, tTx, 0.33f,
                                       menu_selector(VoxPopup::onSelectTab), i));
         }
         m_content->addChild(tabMenu);
 
-        // Tab Body
         if (m_tab == 0) buildDecoTab(ac);
         else if (m_tab == 1) buildLimitTab(ac);
         else if (m_tab == 2) buildColorTab(ac);
@@ -1481,32 +1464,29 @@ private:
         // Footer Bar
         auto* footMenu = makeMenu();
         float fy = m_py + 16.5f;
-        footMenu->addChild(makeBtn(tr(4), m_px + 52, fy, 80, 22,
-                                   {68, 18, 28}, {255, 80, 105}, {255, 220, 225}, 0.34f,
+        footMenu->addChild(makeBtn(tr(4), m_px + 48, fy, 74, 22,
+                                   {68, 18, 28}, {255, 80, 105}, {255, 220, 225}, 0.32f,
                                    menu_selector(VoxPopup::onClear)));
-        footMenu->addChild(makeBtn(gCfg.bgOverride ? tr(5) : tr(6), m_px + 138, fy, 78, 22,
+        footMenu->addChild(makeBtn(gCfg.bgOverride ? tr(5) : tr(6), m_px + 128, fy, 72, 22,
                                    gCfg.bgOverride ? RGB{16, 62, 58} : RGB{30, 30, 42},
                                    gCfg.bgOverride ? RGB{70, 255, 215} : RGB{120, 125, 145},
-                                   {240, 255, 250}, 0.33f,
+                                   {240, 255, 250}, 0.31f,
                                    menu_selector(VoxPopup::onToggleBG)));
-        footMenu->addChild(makeBtn(tr(7), m_px + m_pw - 68, fy, 114, 24,
-                                   mixRGB(ac.prim, {180, 40, 215}, 0.45f), ac.core, {255, 255, 255}, 0.40f,
+        footMenu->addChild(makeBtn(tr(7), m_px + m_pw - 64, fy, 106, 24,
+                                   mixRGB(ac.prim, {180, 40, 215}, 0.45f), ac.core, {255, 255, 255}, 0.38f,
                                    menu_selector(VoxPopup::onDecorate)));
         m_content->addChild(footMenu);
 
-        m_statusLbl = CCLabelBMFont::create("", "bigFont.fnt");
-        m_statusLbl->setPosition(ccp(m_px + 266, fy));
-        m_statusLbl->setScale(0.24f);
+        m_statusLbl = CCLabelBMFont::create(" ", "bigFont.fnt");
+        m_statusLbl->setPosition(ccp(m_px + m_pw * 0.56f, fy));
+        m_statusLbl->setScale(0.23f);
         m_statusLbl->setColor(toC3({205, 220, 245}));
         m_content->addChild(m_statusLbl);
         refreshStatus();
-
-        syncPriorities();
     }
 
-    // ---------- TAB 0: DECO (Classic Modes + 30 Themes + Live Preview) ----------
+    // ---------- TAB 0: DECO (Classic Modes + 30 Themes on 1 DrawNode + Live Preview) ----------
     void buildDecoTab(const ActiveColors& ac) {
-        // Classic / Special Modes strip (restored: Polos, 3D, Coral, Reef, Anathema, B.Hole, Fish!)
         auto* mm = makeMenu();
         float modeY = m_py + m_ph - 69.0f;
         float mw = (m_pw - 24.0f - 4.0f * (MODE_COUNT - 1)) / MODE_COUNT;
@@ -1521,37 +1501,39 @@ private:
         }
         m_content->addChild(mm);
 
-        // 5x6 Grid of all 30 themes (left side) + accurate big live preview (right)
         float gridX = m_px + 12.0f;
         float gridTop = m_py + m_ph - 84.0f;
-        float gridW = 314.0f;
+        float gridW = (m_pw - 24.0f) * 0.65f;
         float gridH = 152.0f;
         int cols = 5, rows = 6;
         float cellW = (gridW - 3.0f * (cols - 1)) / cols;
         float cellH = (gridH - 3.0f * (rows - 1)) / rows;
 
+        // ONE shared CCDrawNode for ALL 30 mini-previews (super stable on Android GPUs!)
+        auto* gridDN = CCDrawNode::create();
         auto* tm = makeMenu();
-        auto* pvDN = CCDrawNode::create();
         for (int i = 0; i < THEME_COUNT; ++i) {
             int r = i / cols, c = i % cols;
             float cx = gridX + c * (cellW + 3.0f);
             float cy = gridTop - (r + 1) * cellH - r * 3.0f;
             bool sel = (gCfg.themeIdx == i);
 
+            drawAccuratePreview(gridDN, cx + 1.0f, cy + 1.0f, cellW - 2.0f, cellH - 2.0f, i, gCfg.mode, gCfg.paletteIdx, false);
+            if (sel) {
+                dnRect(gridDN, cx, cy, cellW, cellH, ccc4f(0, 0, 0, 0), 1.6f, toC4F({255, 255, 255}, 1.0f));
+            }
+
             auto* btnNode = CCNode::create();
             btnNode->setContentSize(CCSizeMake(cellW, cellH));
-            auto* bdn = CCDrawNode::create();
-            drawAccuratePreview(bdn, 1, 1, cellW - 2, cellH - 2, i, gCfg.mode, gCfg.paletteIdx, false);
-            if (sel) {
-                dnRect(bdn, 0, 0, cellW, cellH, ccc4f(0, 0, 0, 0), 1.6f, toC4F({255, 255, 255}, 1.0f));
-            }
-            btnNode->addChild(bdn);
-
             std::string nm = std::to_string(i + 1) + " " + THEMES[i].name;
             auto* tl = CCLabelBMFont::create(nm.c_str(), "bigFont.fnt");
             tl->setAnchorPoint(ccp(0.0f, 1.0f));
-            tl->setPosition(ccp(3.0f, cellH - 2.0f));
-            tl->setScale(0.18f);
+            tl->setPosition(ccp(2.5f, cellH - 2.0f));
+            tl->setScale(0.17f);
+            float maxTW = cellW - 5.0f;
+            if (tl->getScaledContentSize().width > maxTW && maxTW > 0.0f) {
+                tl->setScale(0.17f * (maxTW / tl->getScaledContentSize().width));
+            }
             tl->setColor(toC3(sel ? RGB{255, 255, 255} : RGB{220, 230, 250}));
             btnNode->addChild(tl);
 
@@ -1560,65 +1542,63 @@ private:
             item->setTag(i);
             tm->addChild(item);
         }
-        m_content->addChild(pvDN);
+        m_content->addChild(gridDN);
         m_content->addChild(tm);
 
         // Big Live Accurate Preview Panel (Right side)
         float px = gridX + gridW + 10.0f;
-        float pw = m_px + m_pw - 12.0f - px;
+        float pw = (m_px + m_pw - 12.0f) - px;
         float py = m_py + 44.0f;
         float ph = gridTop - py;
         auto* bigDN = CCDrawNode::create();
         drawAccuratePreview(bigDN, px, py + 24.0f, pw, ph - 40.0f, gCfg.themeIdx, gCfg.mode, gCfg.paletteIdx, true);
         m_content->addChild(bigDN);
 
-        addLbl(m_content, tr(20), px + pw * 0.5f, py + ph - 7.0f, 0.28f, ac.sec);
+        addLbl(m_content, tr(20), px + pw * 0.5f, py + ph - 7.0f, 0.27f, ac.sec);
         std::string info = std::string(THEMES[gCfg.themeIdx].name) + " / " + MODE_NAMES[gCfg.mode];
-        addLbl(m_content, info.c_str(), px + pw * 0.5f, py + 11.0f, 0.24f, {235, 240, 255});
+        addLbl(m_content, info.c_str(), px + pw * 0.5f, py + 11.0f, 0.22f, {235, 240, 255});
     }
 
-    // ---------- TAB 1: OBJECT LIMIT (Limits, Detail, Layer, Toggles, Hide Base) ----------
+    // ---------- TAB 1: OBJECT LIMIT ----------
     void buildLimitTab(const ActiveColors& ac) {
         auto* m = makeMenu();
-        float lx = m_px + 20.0f;
-        float vx = m_px + 188.0f;
+        float lx = m_px + 16.0f;
+        float vx = m_px + m_pw * 0.36f;
+        float ctrlW = std::min(140.0f, m_pw * 0.30f);
         float y0 = m_py + m_ph - 76.0f;
 
-        // Row 1: Object Limit - [value] +
-        addLbl(m_content, tr(8), lx, y0, 0.30f, {210, 225, 250}, ccp(0.0f, 0.5f));
-        m->addChild(makeBtn("-", vx - 58, y0, 24, 19, {26, 20, 44}, ac.sec, {255, 255, 255}, 0.42f,
+        addLbl(m_content, tr(8), lx, y0, 0.28f, {210, 225, 250}, ccp(0.0f, 0.5f));
+        m->addChild(makeBtn("-", vx - ctrlW * 0.5f + 12.0f, y0, 22, 19, {26, 20, 44}, ac.sec, {255, 255, 255}, 0.40f,
                             menu_selector(VoxPopup::onLimitStep), -250));
-        m->addChild(makeBtn(std::to_string(gCfg.objLimit).c_str(), vx, y0, 82, 19, {14, 18, 34}, ac.prim, {255, 240, 160}, 0.34f,
+        m->addChild(makeBtn(std::to_string(gCfg.objLimit).c_str(), vx, y0, ctrlW - 52.0f, 19, {14, 18, 34}, ac.prim, {255, 240, 160}, 0.32f,
                             menu_selector(VoxPopup::onLimitPreset)));
-        m->addChild(makeBtn("+", vx + 58, y0, 24, 19, {26, 20, 44}, ac.sec, {255, 255, 255}, 0.42f,
+        m->addChild(makeBtn("+", vx + ctrlW * 0.5f - 12.0f, y0, 22, 19, {26, 20, 44}, ac.sec, {255, 255, 255}, 0.40f,
                             menu_selector(VoxPopup::onLimitStep), 250));
 
-        // Row 2: Detail Level
         const char* detNames[4] = { "LOW", "MED", "HIGH", "ULTRA" };
-        addLbl(m_content, tr(9), lx, y0 - 26, 0.30f, {210, 225, 250}, ccp(0.0f, 0.5f));
-        m->addChild(makeBtn(detNames[vclamp(gCfg.detail, 0, 3)], vx, y0 - 26, 140, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.34f,
+        addLbl(m_content, tr(9), lx, y0 - 26, 0.28f, {210, 225, 250}, ccp(0.0f, 0.5f));
+        m->addChild(makeBtn(detNames[vclamp(gCfg.detail, 0, 3)], vx, y0 - 26, ctrlW, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.32f,
                             menu_selector(VoxPopup::onCycleDetail)));
 
-        // Row 3: BG Style
         const char* bgNames[5] = { "Auto Match", "Dark", "Void", "Neon", "Ocean" };
-        addLbl(m_content, tr(10), lx, y0 - 52, 0.30f, {210, 225, 250}, ccp(0.0f, 0.5f));
-        m->addChild(makeBtn(bgNames[vclamp(gCfg.bgStyle, 0, 4)], vx, y0 - 52, 140, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.32f,
+        addLbl(m_content, tr(10), lx, y0 - 52, 0.28f, {210, 225, 250}, ccp(0.0f, 0.5f));
+        m->addChild(makeBtn(bgNames[vclamp(gCfg.bgStyle, 0, 4)], vx, y0 - 52, ctrlW, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.30f,
                             menu_selector(VoxPopup::onCycleBGStyle)));
 
-        // Row 4: Z-Layer
         const char* zNames[6] = { "B3", "B2", "B1", "T1", "T2", "T3" };
-        addLbl(m_content, tr(11), lx, y0 - 78, 0.30f, {210, 225, 250}, ccp(0.0f, 0.5f));
-        m->addChild(makeBtn(zNames[vclamp(gCfg.zLayerIdx, 0, 5)], vx, y0 - 78, 140, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.34f,
+        addLbl(m_content, tr(11), lx, y0 - 78, 0.28f, {210, 225, 250}, ccp(0.0f, 0.5f));
+        m->addChild(makeBtn(zNames[vclamp(gCfg.zLayerIdx, 0, 5)], vx, y0 - 78, ctrlW, 19, {20, 16, 40}, ac.prim, {255, 255, 255}, 0.32f,
                             menu_selector(VoxPopup::onCycleLayer)));
 
-        // Right-side Live Preview
-        float pvX = m_px + 292.0f, pvY = m_py + 114.0f, pvW = 160.0f, pvH = 92.0f;
+        float pvX = m_px + m_pw * 0.56f;
+        float pvW = (m_px + m_pw - 14.0f) - pvX;
+        float pvY = m_py + 114.0f;
+        float pvH = 92.0f;
         auto* dn = CCDrawNode::create();
         drawAccuratePreview(dn, pvX, pvY, pvW, pvH, gCfg.themeIdx, gCfg.mode, gCfg.paletteIdx, true);
         m_content->addChild(dn);
         addLbl(m_content, tr(20), pvX + pvW * 0.5f, pvY + pvH + 8.0f, 0.25f, ac.sec);
 
-        // Row 5: Deco feature toggles (12 buttons across 2 rows? clean 6+6!)
         struct Tog { const char* name; bool val; int id; };
         Tog togs1[6] = {
             { "BLK", gCfg.doBlk, 0 }, { "SLP", gCfg.doSlp, 1 }, { "SPK", gCfg.doSpk, 2 },
@@ -1641,7 +1621,7 @@ private:
                                     arr[i].val ? RGB{24, 34, 68} : RGB{18, 18, 28},
                                     arr[i].val ? onBd : RGB{70, 76, 98},
                                     arr[i].val ? RGB{255, 255, 255} : RGB{125, 132, 155},
-                                    0.28f, menu_selector(VoxPopup::onToggleFlag), arr[i].id));
+                                    0.27f, menu_selector(VoxPopup::onToggleFlag), arr[i].id));
             }
         };
         drawRow(togs1, m_py + 90.0f, ac.sec);
@@ -1651,10 +1631,12 @@ private:
         m_content->addChild(m);
     }
 
-    // ---------- TAB 2: COLOR (17 Presets incl Rainbow + RGB Sliders) ----------
+    // ---------- TAB 2: COLOR (ALL 16 Override Presets incl Rainbow & Obsidian + RGB) ----------
     void buildColorTab(const ActiveColors& ac) {
-        addLbl(m_content, tr(25), m_px + 16.0f, m_py + m_ph - 66.0f, 0.27f, {195, 210, 235}, ccp(0.0f, 0.5f));
+        addLbl(m_content, tr(25), m_px + 16.0f, m_py + m_ph - 66.0f, 0.26f, {195, 210, 235}, ccp(0.0f, 0.5f));
 
+        // ONE shared CCDrawNode for all 16 palette swatches + custom RGB swatch!
+        auto* swDN = CCDrawNode::create();
         auto* m = makeMenu();
         int cols = 4;
         float gx = m_px + 14.0f;
@@ -1662,85 +1644,91 @@ private:
         float cw = (m_pw - 28.0f - 6.0f * (cols - 1)) / cols;
         float ch = 22.0f;
 
-        for (int i = 0; i < PALETTE_COUNT && i < 16; ++i) {
-            int r = i / cols, c = i % cols;
+        for (int idx = 0; idx < 16; ++idx) {
+            int palId = idx + 1; // 1..16 (Rainbow .. Obsidian)
+            int r = idx / cols, c = idx % cols;
             float bx = gx + c * (cw + 6.0f);
             float by = top - (r + 1) * ch - r * 4.0f;
-            bool sel = (gCfg.paletteIdx == i && !gCfg.useCustomRGB);
+            bool sel = (gCfg.paletteIdx == palId && !gCfg.useCustomRGB);
+
+            RGB pBG = PALETTES[palId].bg;
+            RGB pPR = PALETTES[palId].prim;
+            RGB pSC = PALETTES[palId].sec;
+            dnRect(swDN, bx, by, cw, ch, toC4F({16, 16, 28}, 0.95f), sel ? 1.8f : 1.0f, toC4F(sel ? RGB{255, 255, 255} : pPR, 0.95f));
+            if (palId == 1) {
+                dnRect(swDN, bx + 3, by + 3, 8, ch - 6, toC4F(ac.mc[0], 1.0f));
+                dnRect(swDN, bx + 11, by + 3, 8, ch - 6, toC4F(ac.mc[1], 1.0f));
+                dnRect(swDN, bx + 19, by + 3, 8, ch - 6, toC4F(ac.mc[2], 1.0f));
+                dnRect(swDN, bx + 27, by + 3, 8, ch - 6, toC4F(ac.mc[3], 1.0f));
+            } else {
+                dnRect(swDN, bx + 3, by + 3, 15, ch - 6, toC4F(pBG, 1.0f));
+                dnRect(swDN, bx + 18, by + 3, 9, ch - 6, toC4F(pPR, 1.0f));
+                dnRect(swDN, bx + 27, by + 3, 8, ch - 6, toC4F(pSC, 1.0f));
+            }
 
             auto* node = CCNode::create();
             node->setContentSize(CCSizeMake(cw, ch));
-            auto* dn = CCDrawNode::create();
-            RGB pBG = (i == 0) ? THEMES[gCfg.themeIdx].bg : PALETTES[i].bg;
-            RGB pPR = (i == 0) ? THEMES[gCfg.themeIdx].prim : PALETTES[i].prim;
-            RGB pSC = (i == 0) ? THEMES[gCfg.themeIdx].sec : PALETTES[i].sec;
-            dnRect(dn, 0, 0, cw, ch, toC4F({16, 16, 28}, 0.95f), sel ? 1.8f : 1.0f, toC4F(sel ? RGB{255, 255, 255} : pPR, 0.95f));
-            if (i == 1) { // Rainbow swatch!
-                dnRect(dn, 3, 3, 8, ch - 6, toC4F(ac.mc[0], 1.0f));
-                dnRect(dn, 11, 3, 8, ch - 6, toC4F(ac.mc[1], 1.0f));
-                dnRect(dn, 19, 3, 8, ch - 6, toC4F(ac.mc[2], 1.0f));
-                dnRect(dn, 27, 3, 8, ch - 6, toC4F(ac.mc[3], 1.0f));
-            } else {
-                dnRect(dn, 3, 3, 15, ch - 6, toC4F(pBG, 1.0f));
-                dnRect(dn, 18, 3, 9, ch - 6, toC4F(pPR, 1.0f));
-                dnRect(dn, 27, 3, 8, ch - 6, toC4F(pSC, 1.0f));
-            }
-            node->addChild(dn);
-
-            auto* lbl = CCLabelBMFont::create(PALETTES[i].name, "bigFont.fnt");
+            auto* lbl = CCLabelBMFont::create(PALETTES[palId].name, "bigFont.fnt");
             lbl->setAnchorPoint(ccp(0.0f, 0.5f));
-            lbl->setPosition(ccp(40.0f, ch * 0.5f));
-            lbl->setScale(0.28f);
+            lbl->setPosition(ccp(39.0f, ch * 0.5f));
+            lbl->setScale(0.27f);
+            float maxPW = cw - 42.0f;
+            if (lbl->getScaledContentSize().width > maxPW && maxPW > 0.0f) {
+                lbl->setScale(0.27f * (maxPW / lbl->getScaledContentSize().width));
+            }
             lbl->setColor(toC3({240, 245, 255}));
             node->addChild(lbl);
 
             auto* item = CCMenuItemSpriteExtra::create(node, this, menu_selector(VoxPopup::onSelectPalette));
             item->setPosition(ccp(bx + cw * 0.5f, by + ch * 0.5f));
-            item->setTag(i);
+            item->setTag(palId);
             m->addChild(item);
         }
 
-        // Custom RGB controls + swatch
         float ry = m_py + 62.0f;
-        auto* swDN = CCDrawNode::create();
         dnRect(swDN, m_px + 16, ry - 16, 36, 32, toC4F(ac.prim, 1.0f), 1.2f, toC4F({255, 255, 255}, 0.9f));
         m_content->addChild(swDN);
 
         const char* chNames[3] = { "R", "G", "B" };
         int vals[3] = { gCfg.primRGB.r, gCfg.primRGB.g, gCfg.primRGB.b };
+        float rgbStart = m_px + 64.0f;
+        float rgbSpan = (m_pw - 186.0f) / 3.0f;
+        float btnHalf = std::min(19.0f, rgbSpan * 0.25f);
+        float btnW = std::min(26.0f, rgbSpan * 0.36f);
         for (int i = 0; i < 3; ++i) {
-            float sx = m_px + 94.0f + i * 94.0f;
+            float sx = rgbStart + rgbSpan * (i + 0.5f);
             std::string lbl = std::string(chNames[i]) + ":" + std::to_string(vals[i]);
-            addLbl(m_content, lbl.c_str(), sx, ry + 13.0f, 0.28f, {230, 238, 255});
-            m->addChild(makeBtn("-", sx - 20, ry - 7, 28, 18, {26, 20, 42}, ac.prim, {255, 255, 255}, 0.38f,
+            addLbl(m_content, lbl.c_str(), sx, ry + 13.0f, 0.27f, {230, 238, 255});
+            m->addChild(makeBtn("-", sx - btnHalf, ry - 7, btnW, 18, {26, 20, 42}, ac.prim, {255, 255, 255}, 0.36f,
                                 menu_selector(VoxPopup::onRGBStep), i * 2));
-            m->addChild(makeBtn("+", sx + 20, ry - 7, 28, 18, {26, 20, 42}, ac.prim, {255, 255, 255}, 0.38f,
+            m->addChild(makeBtn("+", sx + btnHalf, ry - 7, btnW, 18, {26, 20, 42}, ac.prim, {255, 255, 255}, 0.36f,
                                 menu_selector(VoxPopup::onRGBStep), i * 2 + 1));
         }
 
-        m->addChild(makeBtn(tr(12), m_px + m_pw - 64, ry + 6, 102, 18, {68, 24, 34}, {255, 95, 130}, {255, 235, 240}, 0.28f,
+        m->addChild(makeBtn(tr(12), m_px + m_pw - 64, ry + 6, 102, 18, {68, 24, 34}, {255, 95, 130}, {255, 235, 240}, 0.27f,
                             menu_selector(VoxPopup::onThemeDefColor)));
         m->addChild(makeBtn(gCfg.doMulti ? "MULTI: ON" : "MULTI: OFF", m_px + m_pw - 64, ry - 15, 102, 18,
                             gCfg.doMulti ? RGB{48, 22, 74} : RGB{22, 22, 34},
                             gCfg.doMulti ? RGB{255, 90, 235} : RGB{90, 100, 120},
-                            {255, 255, 255}, 0.28f,
+                            {255, 255, 255}, 0.27f,
                             menu_selector(VoxPopup::onToggleFlag), 11));
         m_content->addChild(m);
     }
 
-    // ---------- TAB 3: SETTINGS (Glow, Seamless, Spin Saws, Rays, Reset) ----------
+    // ---------- TAB 3: SETTINGS ----------
     void buildSettingsTab(const ActiveColors& ac) {
         auto* m = makeMenu();
-        float lx = m_px + 24.0f;
-        float vx = m_px + 190.0f;
+        float lx = m_px + 20.0f;
+        float vx = m_px + m_pw * 0.40f;
+        float btnW = std::min(90.0f, m_pw * 0.20f);
         float y  = m_py + m_ph - 82.0f;
 
         auto rowBool = [&](const char* lbl, bool on, int id, float ry) {
-            addLbl(m_content, lbl, lx, ry, 0.30f, {215, 225, 250}, ccp(0.0f, 0.5f));
-            m->addChild(makeBtn(on ? "ON" : "OFF", vx, ry, 92, 19,
+            addLbl(m_content, lbl, lx, ry, 0.28f, {215, 225, 250}, ccp(0.0f, 0.5f));
+            m->addChild(makeBtn(on ? "ON" : "OFF", vx, ry, btnW, 19,
                                 on ? RGB{20, 62, 58} : RGB{44, 20, 30},
                                 on ? RGB{70, 255, 215} : RGB{255, 85, 120},
-                                {255, 255, 255}, 0.32f,
+                                {255, 255, 255}, 0.30f,
                                 menu_selector(VoxPopup::onToggleSetting), id));
         };
 
@@ -1749,54 +1737,56 @@ private:
         rowBool(tr(17), gCfg.airBeams,   2, y - 56);
         rowBool("BG Override", gCfg.bgOverride, 3, y - 84);
 
-        // Glow intensity 1x / 2x / 3x
-        addLbl(m_content, tr(15), lx, y - 112, 0.30f, {215, 225, 250}, ccp(0.0f, 0.5f));
+        addLbl(m_content, tr(15), lx, y - 112, 0.28f, {215, 225, 250}, ccp(0.0f, 0.5f));
         std::string gTxt = std::to_string(gCfg.glowLevel) + "X GLOW";
-        m->addChild(makeBtn(gTxt.c_str(), vx, y - 112, 92, 19,
-                            mixRGB(ac.prim, {22, 16, 40}, 0.45f), ac.core, {255, 255, 255}, 0.30f,
+        m->addChild(makeBtn(gTxt.c_str(), vx, y - 112, btnW, 19,
+                            mixRGB(ac.prim, {22, 16, 40}, 0.45f), ac.core, {255, 255, 255}, 0.28f,
                             menu_selector(VoxPopup::onCycleGlow)));
 
-        // Right column: preview + action buttons
-        float rx = m_px + 362.0f;
+        float pvX = m_px + m_pw * 0.57f;
+        float pvW = (m_px + m_pw - 16.0f) - pvX;
+        float rx = pvX + pvW * 0.5f;
         auto* dn = CCDrawNode::create();
-        drawAccuratePreview(dn, m_px + 282, m_py + 124, 166, 86, gCfg.themeIdx, gCfg.mode, gCfg.paletteIdx, true);
+        drawAccuratePreview(dn, pvX, m_py + 124.0f, pvW, 86.0f, gCfg.themeIdx, gCfg.mode, gCfg.paletteIdx, true);
         m_content->addChild(dn);
-        m->addChild(makeBtn(tr(18), rx, m_py + 94, 140, 22, {26, 26, 48}, ac.sec, {225, 245, 255}, 0.28f,
+        m->addChild(makeBtn(tr(18), rx, m_py + 94.0f, std::min(144.0f, pvW), 22, {26, 26, 48}, ac.sec, {225, 245, 255}, 0.27f,
                             menu_selector(VoxPopup::onResetBtnPos)));
-        m->addChild(makeBtn(tr(19), rx, m_py + 64, 140, 22, {68, 18, 30}, {255, 75, 110}, {255, 225, 230}, 0.28f,
+        m->addChild(makeBtn(tr(19), rx, m_py + 64.0f, std::min(144.0f, pvW), 22, {68, 18, 30}, {255, 75, 110}, {255, 225, 230}, 0.27f,
                             menu_selector(VoxPopup::onResetAll)));
 
         m_content->addChild(m);
     }
 
-    // ---------- Callbacks ----------
+    // ---------- Callbacks (ALL rebuilds/closes safely deferred!) ----------
     void onClose(CCObject*) {
-        saveCfg();
-        this->removeFromParentAndCleanup(true);
+        if (!m_pendingClose) {
+            m_pendingClose = true;
+            this->scheduleOnce(schedule_selector(VoxPopup::onDeferredClose), 0.0f);
+        }
     }
     void onSelectTab(CCObject* s) {
         m_tab = static_cast<CCNode*>(s)->getTag();
-        rebuild();
+        requestRebuild();
     }
     void onLangCycle(CCObject*) {
         gCfg.lang = (gCfg.lang + 1) % 4;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
     void onSelectMode(CCObject* s) {
         gCfg.mode = vclamp(static_cast<CCNode*>(s)->getTag(), 0, MODE_COUNT - 1);
         if (gCfg.mode == static_cast<int>(DecoMode::BlackHole)) gCfg.doBHole = true;
         if (gCfg.mode == static_cast<int>(DecoMode::Fish)) gCfg.doFish = true;
         if (gCfg.mode == static_cast<int>(DecoMode::Mode3D)) gCfg.do3D = true;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
     void onSelectTheme(CCObject* s) {
         gCfg.themeIdx = vclamp(static_cast<CCNode*>(s)->getTag(), 0, THEME_COUNT - 1);
         gCfg.useCustomRGB = false;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
     void onLimitStep(CCObject* s) {
         gCfg.objLimit = vclamp(gCfg.objLimit + static_cast<CCNode*>(s)->getTag(), 250, 10000);
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
     void onLimitPreset(CCObject*) {
         static const int P[5] = { 1000, 2000, 3500, 6000, 10000 };
@@ -1805,12 +1795,12 @@ private:
             if (gCfg.objLimit < P[i]) { next = P[i]; break; }
         }
         gCfg.objLimit = next;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
-    void onCycleDetail(CCObject*)  { gCfg.detail = (gCfg.detail + 1) % 4; saveCfg(); rebuild(); }
-    void onCycleBGStyle(CCObject*) { gCfg.bgStyle = (gCfg.bgStyle + 1) % 5; saveCfg(); rebuild(); }
-    void onCycleLayer(CCObject*)   { gCfg.zLayerIdx = (gCfg.zLayerIdx + 1) % 6; saveCfg(); rebuild(); }
-    void onCycleGlow(CCObject*)    { gCfg.glowLevel = (gCfg.glowLevel % 3) + 1; saveCfg(); rebuild(); }
+    void onCycleDetail(CCObject*)  { gCfg.detail = (gCfg.detail + 1) % 4; saveCfg(); requestRebuild(); }
+    void onCycleBGStyle(CCObject*) { gCfg.bgStyle = (gCfg.bgStyle + 1) % 5; saveCfg(); requestRebuild(); }
+    void onCycleLayer(CCObject*)   { gCfg.zLayerIdx = (gCfg.zLayerIdx + 1) % 6; saveCfg(); requestRebuild(); }
+    void onCycleGlow(CCObject*)    { gCfg.glowLevel = (gCfg.glowLevel % 3) + 1; saveCfg(); requestRebuild(); }
 
     void onToggleFlag(CCObject* s) {
         switch (static_cast<CCNode*>(s)->getTag()) {
@@ -1833,7 +1823,7 @@ private:
             case 16: gCfg.hidePad = !gCfg.hidePad; break;
             case 17: gCfg.hidePrt = !gCfg.hidePrt; break;
         }
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onToggleSetting(CCObject* s) {
@@ -1843,7 +1833,7 @@ private:
             case 2: gCfg.airBeams = !gCfg.airBeams; break;
             case 3: gCfg.bgOverride = !gCfg.bgOverride; break;
         }
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onSelectPalette(CCObject* s) {
@@ -1851,7 +1841,7 @@ private:
         gCfg.paletteIdx = id;
         gCfg.useCustomRGB = false;
         if (id == 1) gCfg.doMulti = true;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onRGBStep(CCObject* s) {
@@ -1867,19 +1857,19 @@ private:
         if (ch == 0) gCfg.primRGB.r = vclamp(gCfg.primRGB.r + d, 0, 255);
         if (ch == 1) gCfg.primRGB.g = vclamp(gCfg.primRGB.g + d, 0, 255);
         if (ch == 2) gCfg.primRGB.b = vclamp(gCfg.primRGB.b + d, 0, 255);
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onThemeDefColor(CCObject*) {
         gCfg.paletteIdx = 0;
         gCfg.useCustomRGB = false;
         gCfg.doMulti = false;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onToggleBG(CCObject*) {
         gCfg.bgOverride = !gCfg.bgOverride;
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
     void onClear(CCObject*) {
@@ -1909,7 +1899,7 @@ private:
 
     void onResetAll(CCObject*) {
         gCfg = Config{};
-        saveCfg(); rebuild();
+        saveCfg(); requestRebuild();
     }
 
 public:
@@ -1917,8 +1907,8 @@ public:
         if (!CCLayerColor::initWithColor(ccc4(4, 5, 14, 195))) return false;
         loadCfg();
         auto win = CCDirector::sharedDirector()->getWinSize();
-        m_pw = std::min(488.0f, win.width - 28.0f);
-        m_ph = std::min(286.0f, win.height - 20.0f);
+        m_pw = std::min(488.0f, win.width - 24.0f);
+        m_ph = std::min(286.0f, win.height - 18.0f);
         m_px = (win.width - m_pw) * 0.5f;
         m_py = (win.height - m_ph) * 0.5f;
 
@@ -1928,18 +1918,10 @@ public:
         return true;
     }
 
-    void onEnter() override {
-        CCLayerColor::onEnter();
-        syncPriorities();
-    }
-
-    void onExit() override {
-        CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
-        CCLayerColor::onExit();
-    }
-
     void registerWithTouchDispatcher() override {
-        CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -450, true);
+        if (auto* td = CCDirector::sharedDirector()->getTouchDispatcher()) {
+            td->addTargetedDelegate(this, -450, true);
+        }
     }
 
     bool ccTouchBegan(CCTouch*, CCEvent*) override { return true; }
@@ -1956,12 +1938,14 @@ public:
     }
 
     static void show() {
+        if (!LevelEditorLayer::get()) return;
         auto* scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
         if (auto* old = scene->getChildByID("vox-popup-layer")) {
             old->removeFromParentAndCleanup(true);
         }
         auto* pop = VoxPopup::create();
+        if (!pop) return;
         pop->setID("vox-popup-layer");
         scene->addChild(pop, 999);
     }
@@ -1987,10 +1971,8 @@ public:
         this->ignoreAnchorPointForPosition(false);
 
         auto* dn = CCDrawNode::create();
-        // Futuristic dark violet frame + neon pink-to-cyan graffiti V emblem
         dnRect(dn, -1.5f, -1.5f, m_sz + 3.0f, m_sz + 3.0f, toC4F({255, 65, 200}, 0.25f), 0.0f);
         dnRect(dn, 0.0f, 0.0f, m_sz, m_sz, toC4F({14, 10, 26}, 0.94f), 1.6f, toC4F({185, 85, 255}, 1.0f));
-        // Stylized V mark
         dn->drawSegment(ccp(8.0f, m_sz - 8.0f), ccp(m_sz * 0.5f, 7.0f), 2.8f, toC4F({255, 85, 200}, 1.0f));
         dn->drawSegment(ccp(m_sz - 8.0f, m_sz - 8.0f), ccp(m_sz * 0.5f, 7.0f), 2.8f, toC4F({70, 235, 255}, 1.0f));
         dn->drawSegment(ccp(10.0f, m_sz - 9.0f), ccp(m_sz * 0.5f, 8.5f), 1.0f, toC4F({255, 255, 255}, 0.95f));
@@ -2002,12 +1984,9 @@ public:
     }
 
     void registerWithTouchDispatcher() override {
-        CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -300, true);
-    }
-
-    void onExit() override {
-        CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
-        CCLayer::onExit();
+        if (auto* td = CCDirector::sharedDirector()->getTouchDispatcher()) {
+            td->addTargetedDelegate(this, -300, true);
+        }
     }
 
     bool ccTouchBegan(CCTouch* t, CCEvent*) override {
@@ -2044,7 +2023,9 @@ public:
             Mod::get()->setSavedValue<float>("v10-btnx", this->getPositionX());
             Mod::get()->setSavedValue<float>("v10-btny", this->getPositionY());
         } else {
-            VoxPopup::show();
+            Loader::get()->queueInMainThread([] {
+                VoxPopup::show();
+            });
         }
     }
 
