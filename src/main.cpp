@@ -20,13 +20,6 @@ enum class DecoStyle {
     MultiNeon
 };
 
-enum class TabId {
-    Deco = 0,
-    ObjectLimit,
-    Color,
-    Settings
-};
-
 enum class LangId {
     ID = 0,
     EN,
@@ -39,124 +32,87 @@ struct ThemePreset30 {
     ccColor3B primary;
     ccColor3B secondary;
     ccColor3B accent;
-    int patternMode;
-};
-
-struct ColorPalette {
-    const char* name;
-    ccColor3B c1;
-    ccColor3B c2;
-    ccColor3B c3;
-    ccColor3B c4;
-    ccColor3B bgTint;
+    const char* descID;
+    const char* descEN;
+    const char* descRU;
+    int patternMode; // 0=spark, 1=wave, 2=circuit, 3=neon, 4=void, 5=royal
 };
 
 struct VoxConfig {
-    TabId activeTab = TabId::Deco;
     DecoStyle style = DecoStyle::MultiNeon;
     LangId lang = LangId::ID;
 
-    int theme30Index = 6; // 7. Circuit
-    int objectLimit = 2200;
-    int baseLayer = 16;
-    float glowBoost = 1.95f;
+    int themeIdx = 16; // 17. REACTOR
+    int layer = 6;
+    int objectLimit = 2400;
+    float glowBoost = 1.65f;
     float detailScale = 1.0f;
 
-    bool continuousBlend = true;
-    bool accuratePreview = true;
-    bool multiTone = true;
-    bool hideBase = false;
-    bool addRotate = true;
-    bool addPulse = true;
-    bool autoMatchBG = true;
-
+    bool is3D = false;
+    bool bgOn = true;
+    bool hideBlocks = false;
+    bool hideSlopes = false;
+    bool hideHazards = false;
     bool enableFish = true;
     bool enableBlackhole = true;
+    bool continuousBlend = true;
+    bool addRotate = true;
+    bool addPulse = true;
+    bool multiTone = true;
 
-    bool tBlk = true;
-    bool t3D  = true;
-    bool tFX  = true;
+    bool tBlocks = true;
+    bool tSlopes = true;
+    bool tSpikes = true;
+    bool tSaws = true;
+    bool tOrbs = true;
 
-    int paletteIdx = 0;
-    ccColor3B c1 = {255, 62, 165};
-    ccColor3B c2 = {138, 72, 255};
-    ccColor3B c3 = {35, 232, 255};
-    ccColor3B c4 = {255, 214, 58};
+    int detailMode = 2;  // 0=Low, 1=Med, 2=Full
+    int patternMode = 0; // 0=Auto, 1=Stripes, 2=Circuit
+    int bgStyle = 0;     // 0=Patterned / Accent Frame, 1=Dark Void / Soft Glow
 };
 
-namespace VoxData {
-    inline const std::vector<ThemePreset30>& themes30() {
-        static const std::vector<ThemePreset30> t = {
-            {1,  "Amethyst",  {178, 92, 255},  {110, 42, 195},  {245, 195, 255}, 0},
-            {2,  "Cosmic",    {120, 150, 255}, {58, 45, 145},   {220, 245, 255}, 0},
-            {3,  "Lava",      {255, 95, 35},   {140, 35, 12},   {255, 210, 80},  1},
-            {4,  "Ice",       {70, 215, 255},  {28, 95, 175},   {225, 250, 255}, 0},
-            {5,  "Jungle",    {55, 225, 95},   {18, 95, 42},    {185, 255, 120}, 1},
-            {6,  "Temple",    {240, 185, 55},  {125, 82, 20},   {255, 235, 130}, 5},
-            {7,  "Circuit",   {32, 245, 155},  {16, 75, 145},   {120, 255, 220}, 2},
-            {8,  "Castle",    {165, 185, 225}, {65, 78, 110},   {235, 245, 255}, 5},
-            {9,  "Candy",     {255, 75, 185},  {175, 38, 135},  {255, 205, 240}, 3},
-            {10, "Ocean",     {45, 165, 255},  {16, 58, 135},   {150, 240, 255}, 1},
-            {11, "Industri",  {245, 195, 45},  {110, 85, 24},   {255, 230, 120}, 3},
-            {12, "Sakura",    {255, 120, 210}, {135, 48, 118},  {255, 225, 245}, 0},
-            {13, "Desert",    {235, 145, 65},  {115, 64, 24},   {255, 215, 140}, 5},
-            {14, "Toxic",     {125, 255, 55},  {38, 115, 22},   {215, 255, 130}, 2},
-            {15, "Storm",     {210, 130, 65},  {78, 48, 26},    {140, 210, 255}, 4},
-            {16, "Void",      {145, 110, 255}, {45, 24, 98},    {220, 195, 255}, 4},
-            {17, "Neon",      {255, 65, 205},  {75, 215, 255},  {255, 150, 235}, 3},
-            {18, "Snow",      {170, 235, 255}, {58, 125, 185},  {245, 252, 255}, 1},
-            {19, "Blood",     {235, 42, 62},   {95, 12, 20},    {255, 120, 135}, 3},
-            {20, "Forest",    {135, 215, 65},  {48, 86, 22},    {210, 250, 140}, 2},
-            {21, "Gothic",    {245, 65, 125},  {92, 18, 52},    {255, 185, 215}, 5},
-            {22, "Matrix",    {45, 255, 115},  {14, 72, 36},    {165, 255, 195}, 2},
-            {23, "Sunset",    {255, 135, 65},  {145, 38, 92},   {255, 215, 115}, 5},
-            {24, "Crypt",     {155, 225, 145}, {48, 72, 56},    {225, 255, 215}, 5},
-            {25, "Cloudy",    {110, 205, 255}, {36, 105, 175},  {235, 248, 255}, 1},
-            {26, "Honey",     {245, 175, 55},  {112, 68, 18},   {255, 230, 140}, 0},
-            {27, "Retro",     {215, 115, 255}, {88, 38, 135},   {255, 175, 245}, 0},
-            {28, "Marble",    {215, 222, 238}, {82, 88, 108},   {255, 255, 255}, 4},
-            {29, "Thunder",   {255, 220, 65},  {65, 95, 195},   {175, 235, 255}, 3},
-            {30, "Royal",     {255, 200, 72},  {115, 76, 22},   {255, 240, 175}, 5},
-        };
-        return t;
+namespace VoxLoc {
+    inline const char* studioTitle(LangId l) {
+        if (l == LangId::RU) return "VOX AUTO DECO СТУДИЯ";
+        if (l == LangId::EN) return "VOX'S AUTO DECO STUDIO";
+        return "VOX AUTO DECO STUDIO";
     }
-
-    inline const std::vector<ColorPalette>& palettes() {
-        static const std::vector<ColorPalette> list = {
-            {"MultiNeon",  {255, 62, 165},  {138, 72, 255},  {35, 232, 255},  {255, 214, 58},  {18, 10, 30}},
-            {"Void",       {168, 85, 247},  {88, 28, 135},   {56, 189, 248},  {244, 114, 182}, {12, 8, 22}},
-            {"R.Pink",     {255, 56, 138},  {185, 32, 96},   {255, 150, 195}, {120, 70, 255},  {26, 8, 20}},
-            {"Reef",       {20, 245, 195},  {14, 145, 215},  {140, 255, 120}, {30, 90, 140},   {6, 24, 30}},
-            {"Anathema",   {255, 42, 88},   {120, 14, 36},   {255, 165, 60},  {65, 12, 28},    {20, 5, 10}},
-            {"Sunset",     {255, 115, 55},  {210, 45, 135},  {255, 215, 90},  {85, 35, 120},   {24, 10, 22}},
-            {"Obsidian",   {215, 225, 255}, {110, 125, 165}, {70, 210, 255},  {255, 90, 180},  {12, 13, 18}},
-        };
-        return list;
+    inline const char* allStylesTitle(LangId l) {
+        if (l == LangId::RU) return "ВСЕ СТИЛИ ДЕКОРА";
+        if (l == LangId::EN) return "ALL DECO STYLES";
+        return "SEMUA GAYA DECO";
     }
-
-    inline ccColor3B lerpColor(ccColor3B a, ccColor3B b, float t) {
-        t = std::clamp(t, 0.f, 1.f);
-        return {
-            static_cast<GLubyte>(a.r + (b.r - a.r) * t),
-            static_cast<GLubyte>(a.g + (b.g - a.g) * t),
-            static_cast<GLubyte>(a.b + (b.b - a.b) * t)
-        };
+    inline const char* settingsTitle(LangId l) {
+        if (l == LangId::RU) return "НАСТРОЙКИ СТУДИИ";
+        if (l == LangId::EN) return "STUDIO SETTINGS";
+        return "PENGATURAN STUDIO";
     }
-
-    inline ccColor3B sampleTone(const VoxConfig& cfg, float progress, int step) {
-        const auto& th = themes30()[cfg.theme30Index % themes30().size()];
-        if (!cfg.multiTone && cfg.style != DecoStyle::MultiNeon) {
-            return (step % 2 == 0) ? th.primary : th.secondary;
-        }
-        float phase = std::fmod(progress * 3.0f + step * 0.17f, 4.0f);
-        if (phase < 0.f) phase += 4.0f;
-        if (phase < 1.f) return lerpColor(cfg.c1, cfg.c2, phase);
-        if (phase < 2.f) return lerpColor(cfg.c2, cfg.c3, phase - 1.f);
-        if (phase < 3.f) return lerpColor(cfg.c3, cfg.c4, phase - 2.f);
-        return lerpColor(cfg.c4, cfg.c1, phase - 3.f);
+    inline const char* decorateBtn(LangId l) {
+        if (l == LangId::RU) return "ДЕКОР!";
+        if (l == LangId::EN) return "DECORATE!";
+        return "TERAPKAN DECO";
     }
-
-    inline const char* styleName(DecoStyle s) {
+    inline const char* clearBtn(LangId l) {
+        if (l == LangId::RU) return "ОЧИСТИТЬ";
+        if (l == LangId::EN) return "CLEAR DECO";
+        return "HAPUS DECO";
+    }
+    inline const char* settingsBtn(LangId l) {
+        if (l == LangId::RU) return "НАСТР.";
+        if (l == LangId::EN) return "SETTINGS";
+        return "PENGATURAN";
+    }
+    inline const char* previewEmpty(LangId l) {
+        if (l == LangId::RU) return "Выберите блоки в редакторе для предпросмотра!";
+        if (l == LangId::EN) return "Select blocks in editor to preview!";
+        return "Pilih blok di editor untuk melihat preview!";
+    }
+    inline const char* langLabel(LangId l) {
+        if (l == LangId::RU) return "RU";
+        if (l == LangId::EN) return "EN";
+        return "ID";
+    }
+    inline const char* styleShort(DecoStyle s) {
         switch (s) {
             case DecoStyle::Polos:     return "POLOS";
             case DecoStyle::ThreeD:    return "3D";
@@ -169,31 +125,75 @@ namespace VoxData {
         }
         return "MULTI-NEON";
     }
+}
 
-    inline const char* tabName(TabId t, LangId l) {
-        if (l == LangId::RU) {
-            switch (t) {
-                case TabId::Deco:        return "DECO";
-                case TabId::ObjectLimit: return "ЛИМИТ";
-                case TabId::Color:       return "ЦВЕТ";
-                case TabId::Settings:    return "НАСТР.";
-            }
+namespace VoxData {
+    inline const std::vector<ThemePreset30>& themes30() {
+        static const std::vector<ThemePreset30> t = {
+            {1,  "MODERN",    {240, 240, 250}, {85, 90, 120},   {110, 225, 255}, "Blok modern bersih & outline neon tajam", "Clean modern blocks & crisp neon outlines", "Чистые современные блоки и неон", 0},
+            {2,  "TECH",      {55, 235, 195},  {24, 95, 105},   {170, 255, 235}, "Jalur sirkuit & sudut mekanis", "Circuit lines & mechanical corner trims", "Линии схем и техно-рамки", 2},
+            {3,  "HELL",      {255, 58, 48},   {120, 18, 22},   {255, 185, 75},  "Glow merah membara & aksen hazard", "Blazing crimson glow & jagged hazard trims", "Огненное свечение и рамки", 1},
+            {4,  "CYBER",     {255, 68, 200},  {52, 220, 255},  {255, 210, 245}, "Strip neon cyberpunk dua arah", "Cyberpunk dual-tone neon strips & grids", "Киберпанк неон и сетка", 3},
+            {5,  "VOID",      {165, 95, 255},  {48, 22, 96},    {225, 195, 255}, "Inti void gelap & glow ungu metalik", "Dark void core with metallic violet glow", "Тёмная пустота и фиолетовый неон", 4},
+            {6,  "ABYSSAL",   {42, 145, 255},  {16, 42, 95},    {145, 235, 255}, "Kedalaman laut dalam & sorotan tipis", "Deep abyssal glow & floating highlights", "Глубокое свечение бездны", 1},
+            {7,  "GLOW",      {125, 255, 95},  {35, 130, 55},   {220, 255, 185}, "Bloom berlapis & border tegas", "Multi-layer soft bloom & sharp border", "Мягкое свечение и контур", 0},
+            {8,  "CIRCUIT",   {32, 245, 155},  {16, 75, 145},   {120, 255, 220}, "Jalur sirkuit & node berdenyut", "Tech circuit paths & pulse nodes", "Схемы и пульсирующие узлы", 2},
+            {9,  "MOONLIT",   {155, 185, 255}, {48, 58, 108},   {235, 242, 255}, "Rim cahaya bulan & isi gelap halus", "Cool moonlight rim & subtle dark fill", "Лунный контур и тёмный центр", 0},
+            {10, "SKYLINE",   {255, 150, 95},  {98, 42, 118},   {255, 225, 150}, "Garis cakrawala & aksen vertikal", "Horizon strips & vertical accent bars", "Горизонт и вертикальные полосы", 5},
+            {11, "FORTRESS",  {175, 185, 205}, {65, 72, 92},    {235, 240, 250}, "Bingkai benteng tebal & sudut kuat", "Heavy stone frames & braced corners", "Массивные рамки крепости", 5},
+            {12, "FROST",     {95, 225, 255},  {32, 102, 175},  {230, 250, 255}, "Bevel es & tepi kristal", "Icy bevels & crystalline top rims", "Ледяные грани и блеск", 0},
+            {13, "VOLTAGE",   {255, 225, 55},  {65, 95, 195},   {175, 240, 255}, "Bar listrik & kontras tinggi", "Electric spark bars & high-contrast glow", "Высокое напряжение и контраст", 3},
+            {14, "CANDY",     {255, 95, 190},  {185, 48, 145},  {255, 215, 240}, "Blok pastel-neon berlapis", "Vibrant pastel-neon layered blocks", "Яркие неоновые слои", 3},
+            {15, "NEON",      {255, 62, 165},  {138, 72, 255},  {35, 232, 255},  "Gradien multi-neon & outline tajam", "Full multi-neon gradient & razor outlines", "Мульти-неон и чёткие края", 3},
+            {16, "NIGHTMARE", {235, 42, 82},   {72, 12, 32},    {255, 130, 150}, "Outline gelap & denyut merah", "Dark oppressive outline & crimson pulse", "Тёмный контур и красный пульс", 4},
+            {17, "REACTOR",   {118, 255, 62},  {22, 82, 28},    {205, 255, 140}, "Batang reaktor & lantai hazard", "Toxic fuel rods & hazard-striped floors", "Реактор и полосы опасности", 2},
+            {18, "GILDED",    {255, 205, 78},  {125, 84, 24},   {255, 242, 180}, "Tepi emas & inti gelap mewah", "Ornate gold rims & royal dark core", "Золотые края и тёмный центр", 5},
+            {19, "STONE",     {170, 175, 185}, {72, 75, 85},    {225, 228, 235}, "Lapisan batu & border pahat", "Layered rock plates & carved borders", "Каменные плиты и грани", 5},
+            {20, "SOLAR",     {255, 145, 45},  {155, 48, 18},   {255, 225, 110}, "Flare surya & inti hangat", "Radiant solar flare edges & warm core", "Солнечные края и тепло", 1},
+            {21, "INFERNO",   {255, 78, 35},   {115, 22, 12},   {255, 198, 78},  "Bara api & celah menyala", "Scorched embers & bright molten seams", "Раскалённые угли и швы", 1},
+            {22, "THORN",     {155, 235, 75},  {48, 92, 24},    {220, 255, 155}, "Aksen duri & tepi tajam", "Sharp vine trims & spiked edges", "Острые шипы и рамки", 2},
+            {23, "WHITEOUT",  {235, 242, 255}, {120, 132, 158}, {255, 255, 255}, "Rim terang minimalis & glow lembut", "Minimalist bright rim & soft frost glow", "Светлый контур и мягкий свет", 4},
+            {24, "PULSEGRID", {72, 245, 255},  {145, 65, 255},  {255, 125, 220}, "Grid tersinkron & persimpangan nyala", "Synced grid bars & glowing intersections", "Синхронная сетка и узлы", 2},
+            {25, "RETROWAVE", {255, 92, 185},  {112, 48, 215},  {255, 210, 95},  "Cakrawala retro 80-an & garis grid", "80s magenta-violet horizon & grid lines", "Ретро-горизонт и сетка", 3},
+            {26, "CELESTIAL", {195, 210, 255}, {78, 52, 155},   {255, 235, 195}, "Rim bintang & halo kosmik", "Starlit rims & cosmic halo accents", "Звёздные края и ореол", 0},
+            {27, "CORAL",     {255, 118, 138}, {145, 38, 82},   {255, 215, 185}, "Siluet karang organik & glow hangat", "Organic reef silhouettes & warm glow", "Коралловые силуэты и свет", 1},
+            {28, "REEF",      {24, 240, 200},  {16, 120, 185},  {155, 255, 180}, "Bingkai terumbu & aksen ikan", "Oceanic reef frames & swimming accents", "Рифовые рамки и акценты", 1},
+            {29, "ANATHEMA",  {255, 42, 88},   {110, 14, 34},   {255, 160, 62},  "Kedalaman gelap & rim merah tua", "Heavy dark depth with crimson rim glow", "Глубокая тьма и алый контур", 4},
+            {30, "BLACKHOLE", {255, 78, 148},  {88, 24, 125},   {255, 190, 225}, "Cincin akresi & outline void", "Accretion ring core & void outlines", "Кольцо аккреции и пустота", 4},
+        };
+        return t;
+    }
+
+    inline const char* themeDesc(const ThemePreset30& th, LangId l) {
+        if (l == LangId::RU) return th.descRU;
+        if (l == LangId::EN) return th.descEN;
+        return th.descID;
+    }
+
+    inline ccColor3B lerpColor(ccColor3B a, ccColor3B b, float t) {
+        t = std::clamp(t, 0.f, 1.f);
+        return {
+            static_cast<GLubyte>(a.r + (b.r - a.r) * t),
+            static_cast<GLubyte>(a.g + (b.g - a.g) * t),
+            static_cast<GLubyte>(a.b + (b.b - a.b) * t)
+        };
+    }
+
+    inline ccColor3B sampleMultiTone(const VoxConfig& cfg, float progress, int idx) {
+        const auto& th = themes30()[cfg.themeIdx % themes30().size()];
+        if (!cfg.multiTone && cfg.style != DecoStyle::MultiNeon) {
+            return (idx % 2 == 0) ? th.primary : th.secondary;
         }
-        if (l == LangId::EN) {
-            switch (t) {
-                case TabId::Deco:        return "Deco";
-                case TabId::ObjectLimit: return "Object Limit";
-                case TabId::Color:       return "Color";
-                case TabId::Settings:    return "Settings";
-            }
-        }
-        switch (t) {
-            case TabId::Deco:        return "Deco";
-            case TabId::ObjectLimit: return "Object Limit";
-            case TabId::Color:       return "Color";
-            case TabId::Settings:    return "Settings";
-        }
-        return "Deco";
+        ccColor3B c1 = {255, 62, 165};
+        ccColor3B c2 = {138, 72, 255};
+        ccColor3B c3 = {35, 232, 255};
+        ccColor3B c4 = th.accent;
+        float phase = std::fmod(progress * 3.0f + idx * 0.17f, 4.0f);
+        if (phase < 0.f) phase += 4.0f;
+        if (phase < 1.f) return lerpColor(c1, c2, phase);
+        if (phase < 2.f) return lerpColor(c2, c3, phase - 1.f);
+        if (phase < 3.f) return lerpColor(c3, c4, phase - 2.f);
+        return lerpColor(c4, c1, phase - 3.f);
     }
 }
 
@@ -202,11 +202,9 @@ namespace VoxEngine {
         int gx, gy;
         bool operator==(const Cell& o) const { return gx == o.gx && gy == o.gy; }
     };
-
     struct CellHash {
         std::size_t operator()(const Cell& c) const noexcept {
-            return (static_cast<std::size_t>(c.gx) * 73856093u) ^
-                   (static_cast<std::size_t>(c.gy) * 19349663u);
+            return (static_cast<std::size_t>(c.gx) * 73856093u) ^ (static_cast<std::size_t>(c.gy) * 19349663u);
         }
     };
 
@@ -217,56 +215,117 @@ namespace VoxEngine {
         };
     }
 
-    inline void applyVisual(GameObject* obj, ccColor3B col, float glowMul, int z) {
-        if (!obj) return;
-        obj->setColor(col);
-        obj->setZOrder(z);
-        if (auto* spr = typeinfo_cast<CCSprite*>(obj)) {
-            spr->setColor(col);
-        }
-        float mul = std::clamp(0.85f + (glowMul - 1.0f) * 0.25f, 0.75f, 1.85f);
-        obj->setScaleX(obj->getScaleX() * mul);
-        obj->setScaleY(obj->getScaleY() * mul);
-    }
-
-    inline GameObject* place(LevelEditorLayer* lel, int id, CCPoint pos, float sx, float sy, float rot = 0.f) {
+    inline GameObject* place(LevelEditorLayer* lel, int id, CCPoint pos, float sx, float sy, float rot, ccColor3B col, int z) {
         if (!lel) return nullptr;
         auto* o = lel->createObject(id, pos, false);
         if (!o) return nullptr;
         o->setScaleX(sx);
         o->setScaleY(sy);
         o->setRotation(rot);
+        o->setColor(col);
+        o->setZOrder(z);
+        if (auto* spr = typeinfo_cast<CCSprite*>(o)) spr->setColor(col);
         return o;
     }
 
-    inline void spawnBlackhole(LevelEditorLayer* lel, CCPoint center, const VoxConfig& cfg, int& count) {
-        const int rings = 14;
-        const float rx = 62.f, ry = 24.f;
-        for (int i = 0; i < rings && count < cfg.objectLimit; ++i) {
-            float ang = (static_cast<float>(i) / rings) * 6.2831853f;
-            CCPoint p = {center.x + std::cos(ang) * rx, center.y + std::sin(ang) * ry};
-            auto* seg = place(lel, 1753, p, 1.25f * cfg.glowBoost, 0.55f * cfg.glowBoost, -ang * 57.2958f);
-            applyVisual(seg, VoxData::sampleTone(cfg, static_cast<float>(i) / rings, i), cfg.glowBoost, 16);
+    inline void passOutlineAndGlow(LevelEditorLayer* lel, CCPoint p, Cell c, const std::unordered_set<Cell, CellHash>& map,
+                                   const ThemePreset30& th, const VoxConfig& cfg, ccColor3B tone, int idx, int& count) {
+        const float grid = 30.f;
+        bool right = cfg.continuousBlend && map.count({c.gx + 1, c.gy}) > 0;
+        bool left  = cfg.continuousBlend && map.count({c.gx - 1, c.gy}) > 0;
+        bool top   = cfg.continuousBlend && map.count({c.gx, c.gy + 1}) > 0;
+        bool bot   = cfg.continuousBlend && map.count({c.gx, c.gy - 1}) > 0;
+
+        if (!top && count < cfg.objectLimit) {
+            place(lel, 1752, {p.x + (right ? grid * 0.5f : 0.f), p.y + grid * 0.46f}, right ? 1.98f : 1.0f, 0.20f, 0.f, th.accent, cfg.layer + 6);
+            count++;
+        }
+        if (!bot && count < cfg.objectLimit) {
+            place(lel, 1752, {p.x + (right ? grid * 0.5f : 0.f), p.y - grid * 0.46f}, right ? 1.98f : 1.0f, 0.20f, 0.f, tone, cfg.layer + 5);
+            count++;
+        }
+        if (!left && count < cfg.objectLimit) {
+            place(lel, 1752, {p.x - grid * 0.46f, p.y}, 0.20f, 1.0f, 0.f, th.primary, cfg.layer + 5);
+            count++;
+        }
+        if (!right && count < cfg.objectLimit) {
+            place(lel, 1752, {p.x + grid * 0.46f, p.y}, 0.20f, 1.0f, 0.f, th.accent, cfg.layer + 5);
             count++;
         }
         if (count < cfg.objectLimit) {
-            auto* core = place(lel, 1755, center, 2.0f, 2.0f, 0.f);
-            applyVisual(core, {14, 9, 22}, 1.0f, 18);
+            int glowId = (cfg.style == DecoStyle::Anathema) ? 1888 : 1753;
+            float sx = (right ? 1.62f : (left ? 1.02f : 1.12f));
+            float sy = (top && bot) ? 0.92f : 1.18f;
+            place(lel, glowId, {p.x + (right ? grid * 0.5f : 0.f), p.y}, sx, sy, 0.f, tone, cfg.layer);
             count++;
         }
-        if (cfg.addRotate && count < cfg.objectLimit) {
-            place(lel, 1346, {center.x - 90.f, center.y + 60.f}, 0.8f, 0.8f, 0.f);
+        if (cfg.detailMode >= 1 && !top && count < cfg.objectLimit) {
+            float rot = (cfg.patternMode == 2 || th.patternMode == 2) ? ((idx % 2) ? 0.f : 90.f) : ((idx % 2) ? 35.f : -35.f);
+            place(lel, 1752, {p.x, p.y + grid * 0.26f}, 0.72f * cfg.detailScale, 0.25f, rot, th.primary, cfg.layer + 4);
             count++;
         }
     }
 
-    inline void spawnFishGroup(LevelEditorLayer* lel, CCPoint anchor, const VoxConfig& cfg, int& count) {
-        const int n = 6;
-        for (int i = 0; i < n && count < cfg.objectLimit; ++i) {
-            float ox = (i - 2.5f) * 38.f;
-            float oy = std::sin(i * 1.05f) * 28.f + 58.f;
-            auto* fish = place(lel, 1754, {anchor.x + ox, anchor.y + oy}, 0.95f, 0.72f, std::cos(i * 1.1f) * 15.f);
-            applyVisual(fish, VoxData::sampleTone(cfg, i * 0.16f, i + 3), cfg.glowBoost, 15);
+    inline void passStyle(LevelEditorLayer* lel, CCPoint p, int idx, const ThemePreset30& th, const VoxConfig& cfg, ccColor3B tone, int& count) {
+        switch (cfg.style) {
+            case DecoStyle::Polos:
+                break;
+            case DecoStyle::ThreeD:
+                if (count < cfg.objectLimit) {
+                    place(lel, 1752, {p.x + 10.f, p.y - 10.f}, 0.92f, 0.92f, 0.f, th.secondary, cfg.layer - 2);
+                    count++;
+                }
+                break;
+            case DecoStyle::Coral:
+                if (idx % 3 == 0 && count < cfg.objectLimit) {
+                    place(lel, 1752, {p.x, p.y + 24.f}, 0.85f * cfg.detailScale, 0.88f, (idx % 2 ? 16.f : -16.f), tone, cfg.layer + 7);
+                    count++;
+                }
+                break;
+            case DecoStyle::Reef:
+                if (idx % 2 == 0 && count < cfg.objectLimit) {
+                    place(lel, 1753, {p.x, p.y + 18.f}, 1.2f, 0.55f, 0.f, th.accent, cfg.layer + 6);
+                    count++;
+                }
+                break;
+            case DecoStyle::Anathema:
+                if (count < cfg.objectLimit) {
+                    place(lel, 1888, p, 1.32f, 1.32f, 45.f * (idx % 2), {255, 42, 88}, cfg.layer + 3);
+                    count++;
+                }
+                break;
+            case DecoStyle::Blackhole:
+                break;
+            case DecoStyle::Fish:
+                if (cfg.enableFish && idx % 7 == 0) {
+                    for (int k = 0; k < 4 && count < cfg.objectLimit; ++k) {
+                        place(lel, 1754, {p.x + (k - 1.5f) * 34.f, p.y + 68.f + std::sin(k * 1.2f) * 18.f}, 0.9f, 0.68f, std::cos(k) * 14.f, tone, cfg.layer + 9);
+                        count++;
+                    }
+                }
+                break;
+            case DecoStyle::MultiNeon:
+                if (count < cfg.objectLimit) {
+                    place(lel, 1753, p, 1.05f, 1.05f, 0.f, tone, cfg.layer + 2);
+                    count++;
+                }
+                break;
+        }
+    }
+
+    inline void spawnBlackhole(LevelEditorLayer* lel, CCPoint c, const ThemePreset30& th, const VoxConfig& cfg, int& count) {
+        const int segs = 16;
+        for (int i = 0; i < segs && count < cfg.objectLimit; ++i) {
+            float a = (static_cast<float>(i) / segs) * 6.2831853f;
+            place(lel, 1753, {c.x + std::cos(a) * 68.f, c.y + std::sin(a) * 22.f}, 1.15f, 0.42f, -a * 57.2958f, th.primary, cfg.layer + 10);
+            count++;
+        }
+        if (count < cfg.objectLimit) {
+            place(lel, 1755, c, 1.9f, 1.9f, 0.f, {10, 8, 16}, cfg.layer + 12);
+            count++;
+        }
+        if (cfg.addRotate && count < cfg.objectLimit) {
+            place(lel, 1346, {c.x - 95.f, c.y + 55.f}, 0.8f, 0.8f, 0.f, th.accent, cfg.layer + 12);
             count++;
         }
     }
@@ -275,21 +334,21 @@ namespace VoxEngine {
         if (!ui) return;
         auto* lel = ui->m_editorLayer ? ui->m_editorLayer : LevelEditorLayer::get();
         if (!lel) return;
-
         auto* sel = ui->getSelectedObjects();
         if (!sel || sel->count() == 0) return;
 
-        const auto& theme = VoxData::themes30()[cfg.theme30Index % VoxData::themes30().size()];
+        const auto& th = VoxData::themes30()[cfg.themeIdx % VoxData::themes30().size()];
         const float grid = 30.f;
+
         std::vector<GameObject*> objs;
         std::unordered_set<Cell, CellHash> map;
         objs.reserve(sel->count());
-
         for (auto* o : CCArrayExt<GameObject*>(sel)) {
             if (!o) continue;
             objs.push_back(o);
             map.insert(toCell(o->getPosition(), grid));
         }
+        if (objs.empty()) return;
 
         std::sort(objs.begin(), objs.end(), [](GameObject* a, GameObject* b) {
             auto pa = a->getPosition(), pb = b->getPosition();
@@ -301,438 +360,460 @@ namespace VoxEngine {
         float span = std::max(1.f, maxX - minX);
 
         int count = 0, idx = 0;
-
         for (auto* o : objs) {
             if (count >= cfg.objectLimit) break;
-            CCPoint pos = o->getPosition();
-            Cell c = toCell(pos, grid);
-            float t = (pos.x - minX) / span;
-            ccColor3B col = VoxData::sampleTone(cfg, t, idx);
+            CCPoint p = o->getPosition();
+            Cell c = toCell(p, grid);
+            float t = (p.x - minX) / span;
+            ccColor3B tone = VoxData::sampleMultiTone(cfg, t, idx);
 
-            bool right = cfg.continuousBlend && map.count({c.gx + 1, c.gy}) > 0;
-            bool left  = cfg.continuousBlend && map.count({c.gx - 1, c.gy}) > 0;
-            bool top   = cfg.continuousBlend && map.count({c.gx, c.gy + 1}) > 0;
-            bool bot   = cfg.continuousBlend && map.count({c.gx, c.gy - 1}) > 0;
-
-            if (cfg.tBlk && count < cfg.objectLimit) {
-                int glowId = (cfg.style == DecoStyle::Anathema) ? 1888 : 1753;
-                float gx = pos.x + (right ? grid * 0.5f : 0.f);
-                float sx = (right ? 2.0f : (left ? 1.15f : 1.35f)) * cfg.glowBoost;
-                float sy = (top && bot ? 1.1f : 1.55f) * cfg.glowBoost;
-                auto* glow = place(lel, glowId, {gx, pos.y}, sx, sy, 0.f);
-                applyVisual(glow, col, cfg.glowBoost, 8);
-                count++;
+            if (cfg.tBlocks) {
+                passOutlineAndGlow(lel, p, c, map, th, cfg, tone, idx, count);
             }
-
-            if (cfg.tFX && !top && count < cfg.objectLimit) {
-                float rot = 0.f;
-                int patObj = 1752;
-                switch (theme.patternMode) {
-                    case 0: rot = (idx % 2 ? 45.f : -45.f); patObj = 1753; break;
-                    case 1: rot = std::sin(idx * 0.9f) * 24.f; patObj = 1752; break;
-                    case 2: rot = (idx % 2 ? 0.f : 90.f); patObj = 1752; break;
-                    case 3: rot = -28.f; patObj = 1752; break;
-                    case 4: rot = 45.f; patObj = 1888; break;
-                    case 5: default: rot = 0.f; patObj = 1752; break;
-                }
-                auto* pObj = place(lel, patObj, {pos.x + (right ? grid * 0.5f : 0.f), pos.y + grid * 0.42f},
-                                   right ? 1.75f : 0.85f, 0.42f * cfg.detailScale, rot);
-                applyVisual(pObj, (idx % 2 == 0) ? theme.primary : theme.accent, cfg.glowBoost, 12);
-                count++;
+            if (cfg.detailMode > 0 || cfg.style != DecoStyle::Polos) {
+                passStyle(lel, p, idx, th, cfg, tone, count);
             }
-
-            if (cfg.style == DecoStyle::ThreeD && cfg.t3D && count < cfg.objectLimit) {
-                auto* d3 = place(lel, 1752, {pos.x + (right ? 0.f : 10.f), pos.y - 10.f}, 0.95f, 0.95f, 0.f);
-                applyVisual(d3, cfg.c2, cfg.glowBoost * 0.8f, 6);
-                count++;
-            } else if (cfg.style == DecoStyle::Coral && cfg.tFX && !top && count < cfg.objectLimit) {
-                auto* cr = place(lel, 1752, {pos.x, pos.y + grid * 0.65f}, 0.9f * cfg.detailScale, 0.9f, (idx % 2 ? 14.f : -14.f));
-                applyVisual(cr, cfg.c1, cfg.glowBoost, 12);
-                count++;
-            } else if (cfg.style == DecoStyle::Reef && cfg.tFX && !top && count < cfg.objectLimit) {
-                auto* rf = place(lel, 1753, {pos.x + (right ? grid * 0.5f : 0.f), pos.y + grid * 0.45f}, right ? 1.9f : 1.1f, 0.65f, 0.f);
-                applyVisual(rf, cfg.c3, cfg.glowBoost, 11);
-                count++;
-            } else if (cfg.style == DecoStyle::Anathema && cfg.tFX && count < cfg.objectLimit) {
-                auto* an = place(lel, 1888, {pos.x, pos.y}, 1.5f * cfg.glowBoost, 1.5f * cfg.glowBoost, 45.f * (idx % 2));
-                applyVisual(an, {255, 42, 88}, cfg.glowBoost, 9);
-                count++;
-            }
-
             if (cfg.enableBlackhole && cfg.style == DecoStyle::Blackhole && idx == static_cast<int>(objs.size() / 2)) {
-                spawnBlackhole(lel, {pos.x, pos.y + grid * 4.0f}, cfg, count);
+                spawnBlackhole(lel, {p.x, p.y + 125.f}, th, cfg, count);
             }
-            if (cfg.enableFish && (cfg.style == DecoStyle::Fish || cfg.style == DecoStyle::Reef) && (idx % 9 == 0)) {
-                spawnFishGroup(lel, {pos.x, pos.y + grid * 2.5f}, cfg, count);
+            if (cfg.enableFish && cfg.style == DecoStyle::Reef && idx % 9 == 0) {
+                for (int k = 0; k < 3 && count < cfg.objectLimit; ++k) {
+                    place(lel, 1754, {p.x + (k - 1.f) * 32.f, p.y + 62.f}, 0.85f, 0.62f, 0.f, th.accent, cfg.layer + 9);
+                    count++;
+                }
             }
-
-            if (cfg.hideBase) o->setVisible(false);
+            if (cfg.hideBlocks) o->setVisible(false);
             idx++;
         }
 
         if (cfg.addPulse && count < cfg.objectLimit) {
-            place(lel, 1006, {minX - 60.f, objs.front()->getPosition().y + 60.f}, 0.85f, 0.85f, 0.f);
+            place(lel, 1006, {minX - 60.f, objs.front()->getPosition().y + 60.f}, 0.85f, 0.85f, 0.f, th.primary, cfg.layer + 12);
             count++;
         }
-
         ui->updateButtons();
     }
 }
 
-class VoxOverlayUI : public CCLayerColor {
-    VoxConfig* m_cfg = nullptr;
-    EditorUI* m_editor = nullptr;
+static CCNode* makeGDButtonSprite(const char* text, float width, float height, const char* bg = "GJ_button_01.png", float fontScale = 0.62f) {
+    auto* spr = ButtonSprite::create(text, static_cast<int>(width), true, "goldFont.fnt", bg, height, fontScale);
+    if (spr) return spr;
+    auto* lbl = CCLabelBMFont::create(text, "goldFont.fnt");
+    lbl->setScale(fontScale * 0.7f);
+    return lbl;
+}
 
-    std::vector<CCNode*> m_pages;
-    std::vector<CCMenuItemSpriteExtra*> m_tabs;
-    std::vector<CCMenuItemSpriteExtra*> m_styleBtns;
-    std::vector<CCMenuItemSpriteExtra*> m_theme30Btns;
+class VoxSubPopup : public CCLayerColor {
     std::vector<std::function<void(int)>> m_actions;
-
-    CCDrawNode* m_panel = nullptr;
-    CCDrawNode* m_preview = nullptr;
-    CCLabelBMFont* m_badge = nullptr;
-    CCLabelBMFont* m_limitTxt = nullptr;
-    CCLabelBMFont* m_settingsTxt = nullptr;
-    CCSize m_boxSize = {590.f, 345.f};
-
-    void drawBox(CCDrawNode* dn, CCPoint a, CCPoint b, ccColor4F fill, float borderW, ccColor4F border) {
-        CCPoint pts[4] = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
-        dn->drawPolygon(pts, 4, fill, borderW, border);
+    void onAction(CCObject* s) {
+        auto* it = typeinfo_cast<CCMenuItemSpriteExtra*>(s);
+        if (!it) return;
+        int idx = it->getZOrder();
+        if (idx >= 0 && idx < static_cast<int>(m_actions.size())) m_actions[idx](it->getTag());
     }
-
+protected:
     template <typename Fn>
-    CCMenuItemSpriteExtra* makeBtn(CCNode* spr, Fn&& fn, int tag = 0) {
-        auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(VoxOverlayUI::onAction));
-        btn->setTag(tag);
-        int idx = static_cast<int>(m_actions.size());
+    CCMenuItemSpriteExtra* mkBtn(CCNode* spr, Fn&& fn, int tag = 0) {
+        auto* b = CCMenuItemSpriteExtra::create(spr, this, menu_selector(VoxSubPopup::onAction));
+        b->setTag(tag);
+        b->setZOrder(static_cast<int>(m_actions.size()));
         m_actions.push_back(std::forward<Fn>(fn));
-        btn->setZOrder(idx);
-        return btn;
+        return b;
     }
-
-    void onAction(CCObject* sender) {
-        auto* item = typeinfo_cast<CCMenuItemSpriteExtra*>(sender);
-        if (!item) return;
-        int idx = item->getZOrder();
-        if (idx >= 0 && idx < static_cast<int>(m_actions.size())) {
-            m_actions[idx](item->getTag());
-        }
-    }
-
-public:
-    static VoxOverlayUI* create(EditorUI* editor, VoxConfig& cfg) {
-        auto* ret = new VoxOverlayUI();
-        if (ret && ret->initWithColor({0, 0, 0, 155})) {
-            ret->m_editor = editor;
-            ret->m_cfg = &cfg;
-            ret->buildUI();
-            return ret;
-        }
-        delete ret;
-        return nullptr;
-    }
-
-    void buildUI() {
+    CCNode* createWindow(float w, float h, const char* titleText) {
         auto win = CCDirector::sharedDirector()->getWinSize();
         setContentSize(win);
         setTouchEnabled(true);
-
         auto* root = CCNode::create();
-        root->setPosition({(win.width - m_boxSize.width) * 0.5f, (win.height - m_boxSize.height) * 0.5f});
+        root->setPosition({(win.width - w) * 0.5f, (win.height - h) * 0.5f});
         addChild(root, 1);
 
-        m_panel = CCDrawNode::create();
-        root->addChild(m_panel, -1);
+        auto* bg = CCScale9Sprite::create("GJ_square01.png");
+        bg->setContentSize({w, h});
+        bg->setPosition({w * 0.5f, h * 0.5f});
+        root->addChild(bg, 0);
 
-        auto* title = CCLabelBMFont::create("VOX AUTO DECO v10.0", "bigFont.fnt");
-        title->setScale(0.56f);
-        title->setPosition({m_boxSize.width * 0.5f, m_boxSize.height - 22.f});
-        root->addChild(title, 5);
+        auto* title = CCLabelBMFont::create(titleText, "goldFont.fnt");
+        title->setScale(0.72f);
+        title->setPosition({w * 0.5f, h - 26.f});
+        root->addChild(title, 3);
 
-        auto* tabMenu = CCMenu::create();
-        tabMenu->setPosition({0.f, 0.f});
-        for (int i = 0; i < 4; ++i) {
-            auto* lbl = CCLabelBMFont::create(VoxData::tabName(static_cast<TabId>(i), m_cfg->lang), "bigFont.fnt");
-            lbl->setScale(0.40f);
-            auto* btn = makeBtn(lbl, [this](int t) {
-                m_cfg->activeTab = static_cast<TabId>(t);
-                refresh();
-            }, i);
-            btn->setPosition({m_boxSize.width * (0.14f + i * 0.20f), m_boxSize.height - 54.f});
-            tabMenu->addChild(btn);
-            m_tabs.push_back(btn);
+        auto* closeSpr = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
+        auto* closeBtn = mkBtn(closeSpr, [this](int) { removeFromParentAndCleanup(true); });
+        closeBtn->setPosition({12.f, h - 12.f});
+        auto* cm = CCMenu::createWithItem(closeBtn);
+        cm->setPosition({0.f, 0.f});
+        root->addChild(cm, 10);
+        return root;
+    }
+};
 
-            auto* page = CCNode::create();
-            page->setVisible(i == static_cast<int>(m_cfg->activeTab));
-            root->addChild(page, 2);
-            m_pages.push_back(page);
+class AllStylesPopup : public VoxSubPopup {
+    VoxConfig* m_cfg = nullptr;
+    std::function<void()> m_onDone;
+public:
+    static AllStylesPopup* create(VoxConfig& cfg, std::function<void()> onDone) {
+        auto* p = new AllStylesPopup();
+        if (p && p->initWithColor({0, 0, 0, 145})) {
+            p->m_cfg = &cfg;
+            p->m_onDone = std::move(onDone);
+            p->build();
+            return p;
         }
-
-        auto* langBtn = makeBtn(CCLabelBMFont::create("LANG", "chatFont.fnt"), [this](int) {
-            m_cfg->lang = static_cast<LangId>((static_cast<int>(m_cfg->lang) + 1) % 3);
-            for (size_t i = 0; i < m_tabs.size(); ++i) {
-                if (auto* lbl = typeinfo_cast<CCLabelBMFont*>(m_tabs[i]->getNormalImage())) {
-                    lbl->setString(VoxData::tabName(static_cast<TabId>(i), m_cfg->lang));
-                }
-            }
-            refresh();
-        });
-        langBtn->setPosition({m_boxSize.width - 74.f, m_boxSize.height - 54.f});
-        tabMenu->addChild(langBtn);
-
-        auto* closeLbl = CCLabelBMFont::create("X", "bigFont.fnt");
-        closeLbl->setColor({255, 95, 130});
-        closeLbl->setScale(0.55f);
-        auto* closeBtn = makeBtn(closeLbl, [this](int) {
-            removeFromParentAndCleanup(true);
-        });
-        closeBtn->setPosition({m_boxSize.width - 26.f, m_boxSize.height - 22.f});
-        tabMenu->addChild(closeBtn);
-        root->addChild(tabMenu, 8);
-
-        // TAB 0: 8 Style + 30 Themes + Chips
-        auto* styleMenu = CCMenu::create();
-        styleMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.71f});
-        for (int i = 0; i < 8; ++i) {
-            auto* lbl = CCLabelBMFont::create(VoxData::styleName(static_cast<DecoStyle>(i)), "bigFont.fnt");
-            lbl->setScale(0.33f);
-            auto* btn = makeBtn(lbl, [this](int s) {
-                m_cfg->style = static_cast<DecoStyle>(s);
-                refresh();
-            }, i);
-            btn->setPosition({((i % 4) - 1.5f) * 126.f, (i < 4 ? 12.f : -12.f)});
-            styleMenu->addChild(btn);
-            m_styleBtns.push_back(btn);
-        }
-        m_pages[0]->addChild(styleMenu);
-
-        auto* t30Menu = CCMenu::create();
-        t30Menu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.51f});
-        const auto& t30 = VoxData::themes30();
-        for (size_t i = 0; i < t30.size(); ++i) {
-            std::string txt = fmt::format("{}.{}", t30[i].id, t30[i].name);
-            auto* l = CCLabelBMFont::create(txt.c_str(), "chatFont.fnt");
-            l->setScale(0.46f);
-            auto* b = makeBtn(l, [this](int idx) {
-                m_cfg->theme30Index = idx % static_cast<int>(VoxData::themes30().size());
-                refresh();
+        delete p;
+        return nullptr;
+    }
+    void build() {
+        float w = 520.f, h = 300.f;
+        auto* root = createWindow(w, h, VoxLoc::allStylesTitle(m_cfg->lang));
+        auto* menu = CCMenu::create();
+        menu->setPosition({w * 0.5f, h * 0.48f});
+        const auto& ts = VoxData::themes30();
+        for (size_t i = 0; i < ts.size(); ++i) {
+            bool active = (static_cast<int>(i) == m_cfg->themeIdx);
+            auto* spr = makeGDButtonSprite(ts[i].name, 70.f, 26.f, active ? "GJ_button_01.png" : "GJ_button_04.png", 0.40f);
+            auto* btn = mkBtn(spr, [this](int idx) {
+                m_cfg->themeIdx = idx;
+                if (m_onDone) m_onDone();
+                removeFromParentAndCleanup(true);
             }, static_cast<int>(i));
             int col = static_cast<int>(i) % 6;
             int row = static_cast<int>(i) / 6;
-            b->setPosition({(col - 2.5f) * 92.f, (2.f - row) * 16.f});
-            t30Menu->addChild(b);
-            m_theme30Btns.push_back(b);
+            btn->setPosition({(col - 2.5f) * 78.f, (2.f - row) * 35.f});
+            menu->addChild(btn);
         }
-        m_pages[0]->addChild(t30Menu);
+        root->addChild(menu, 4);
+    }
+};
 
-        auto* chipMenu = CCMenu::create();
-        chipMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.355f});
-        const char* chips[8] = {"BLK", "3D", "FX", "FISH", "B.HOLE", "HIDE", "ROT", "PULSE"};
+class StudioSettingsPopup : public VoxSubPopup {
+    VoxConfig* m_cfg = nullptr;
+    std::function<void()> m_onDone;
+public:
+    static StudioSettingsPopup* create(VoxConfig& cfg, std::function<void()> onDone) {
+        auto* p = new StudioSettingsPopup();
+        if (p && p->initWithColor({0, 0, 0, 145})) {
+            p->m_cfg = &cfg;
+            p->m_onDone = std::move(onDone);
+            p->build();
+            return p;
+        }
+        delete p;
+        return nullptr;
+    }
+    void rebuild() {
+        removeAllChildrenWithCleanup(true);
+        build();
+    }
+    void build() {
+        float w = 450.f, h = 305.f;
+        auto* root = createWindow(w, h, VoxLoc::settingsTitle(m_cfg->lang));
+        auto* m = CCMenu::create();
+        m->setPosition({w * 0.5f, 0.f});
+
+        auto add = [&](std::string txt, float x, float y, float bw, const char* bg, std::function<void()> fn) {
+            auto* btn = mkBtn(makeGDButtonSprite(txt.c_str(), bw, 28.f, bg, 0.46f), [this, fn](int) {
+                fn();
+                if (m_onDone) m_onDone();
+                rebuild();
+            });
+            btn->setPosition({x, y});
+            m->addChild(btn);
+        };
+
+        add(fmt::format("3D EXTRUSION: {}", m_cfg->is3D ? "ON" : "OFF"), 0.f, 238.f, 200.f, m_cfg->is3D ? "GJ_button_01.png" : "GJ_button_04.png", [this]{ m_cfg->is3D = !m_cfg->is3D; });
+        add(fmt::format("LIMIT: {}", m_cfg->objectLimit), 0.f, 202.f, 165.f, "GJ_button_04.png", [this]{ m_cfg->objectLimit = (m_cfg->objectLimit >= 6000) ? 1000 : m_cfg->objectLimit + 1000; });
+        add(fmt::format("LAYER: {}", m_cfg->layer), 0.f, 166.f, 125.f, "GJ_button_04.png", [this]{ m_cfg->layer = (m_cfg->layer >= 20) ? 4 : m_cfg->layer + 2; });
+        add(fmt::format("GLOW: {:.2f}x", m_cfg->glowBoost), 0.f, 130.f, 145.f, "GJ_button_01.png", [this]{ m_cfg->glowBoost = (m_cfg->glowBoost >= 2.5f) ? 1.0f : m_cfg->glowBoost + 0.25f; });
+        add(fmt::format("BG: {}", m_cfg->bgStyle == 0 ? "PATTERNED / ACCENT FRAME" : "DARK VOID / SOFT GLOW"), 0.f, 94.f, 290.f, "GJ_button_01.png", [this]{ m_cfg->bgStyle = (m_cfg->bgStyle + 1) % 2; });
+
+        add("FISH",     -135.f, 52.f, 70.f, m_cfg->enableFish ? "GJ_button_01.png" : "GJ_button_04.png", [this]{ m_cfg->enableFish = !m_cfg->enableFish; });
+        add("B.HOLE",    -52.f, 52.f, 78.f, m_cfg->enableBlackhole ? "GJ_button_01.png" : "GJ_button_04.png", [this]{ m_cfg->enableBlackhole = !m_cfg->enableBlackhole; });
+        add("HIDE BLK",   42.f, 52.f, 92.f, m_cfg->hideBlocks ? "GJ_button_01.png" : "GJ_button_04.png", [this]{ m_cfg->hideBlocks = !m_cfg->hideBlocks; });
+        add("RESET",     142.f, 52.f, 76.f, "GJ_button_06.png", [this]{ *m_cfg = VoxConfig{}; });
+
+        root->addChild(m, 5);
+    }
+};
+
+class VoxStudioPopup : public VoxSubPopup {
+    EditorUI* m_editor = nullptr;
+    VoxConfig* m_cfg = nullptr;
+    CCDrawNode* m_preview = nullptr;
+    CCLabelBMFont* m_desc = nullptr;
+    CCLabelBMFont* m_meta = nullptr;
+
+public:
+    static VoxStudioPopup* create(EditorUI* ed, VoxConfig& cfg) {
+        auto* p = new VoxStudioPopup();
+        if (p && p->initWithColor({0, 0, 0, 150})) {
+            p->m_editor = ed;
+            p->m_cfg = &cfg;
+            p->build();
+            return p;
+        }
+        delete p;
+        return nullptr;
+    }
+
+    void rebuild() {
+        removeAllChildrenWithCleanup(true);
+        build();
+    }
+
+    void build() {
+        float w = 560.f, h = 330.f;
+        auto* root = createWindow(w, h, VoxLoc::studioTitle(m_cfg->lang));
+        auto* menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+
+        const auto& th = VoxData::themes30()[m_cfg->themeIdx % VoxData::themes30().size()];
+
+        // Tombol bahasa pojok kanan atas
+        auto* langBtn = mkBtn(makeGDButtonSprite(VoxLoc::langLabel(m_cfg->lang), 48.f, 24.f, "GJ_button_04.png", 0.45f), [this](int) {
+            m_cfg->lang = static_cast<LangId>((static_cast<int>(m_cfg->lang) + 1) % 3);
+            rebuild();
+        });
+        langBtn->setPosition({w - 44.f, h - 26.f});
+        menu->addChild(langBtn);
+
+        // Style selector
+        auto* styleBtn = mkBtn(makeGDButtonSprite(fmt::format("STYLE: {} ({})", th.name, VoxLoc::styleShort(m_cfg->style)).c_str(), 210.f, 24.f, "GJ_button_01.png", 0.42f), [this](int) {
+            if (auto* sub = AllStylesPopup::create(*m_cfg, [this]{ refresh(); })) addChild(sub, 30);
+        });
+        styleBtn->setPosition({w * 0.5f, h - 56.f});
+        menu->addChild(styleBtn);
+
+        // 8 Style mode chips
+        const DecoStyle styles[8] = {
+            DecoStyle::Polos, DecoStyle::ThreeD, DecoStyle::Coral, DecoStyle::Reef,
+            DecoStyle::Anathema, DecoStyle::Blackhole, DecoStyle::Fish, DecoStyle::MultiNeon
+        };
         for (int i = 0; i < 8; ++i) {
-            auto* l = CCLabelBMFont::create(chips[i], "chatFont.fnt");
-            l->setScale(0.66f);
-            auto* b = makeBtn(l, [this](int t) {
-                switch (t) {
-                    case 0: m_cfg->tBlk = !m_cfg->tBlk; break;
-                    case 1: m_cfg->t3D = !m_cfg->t3D; break;
-                    case 2: m_cfg->tFX = !m_cfg->tFX; break;
-                    case 3: m_cfg->enableFish = !m_cfg->enableFish; break;
-                    case 4: m_cfg->enableBlackhole = !m_cfg->enableBlackhole; break;
-                    case 5: m_cfg->hideBase = !m_cfg->hideBase; break;
-                    case 6: m_cfg->addRotate = !m_cfg->addRotate; break;
-                    case 7: m_cfg->addPulse = !m_cfg->addPulse; break;
-                }
+            bool active = (m_cfg->style == styles[i]);
+            auto* b = mkBtn(makeGDButtonSprite(VoxLoc::styleShort(styles[i]), 62.f, 22.f, active ? "GJ_button_01.png" : "GJ_button_04.png", 0.34f), [this, styles](int idx) {
+                m_cfg->style = styles[idx];
                 refresh();
             }, i);
-            b->setPosition({(i - 3.5f) * 66.f, 0.f});
-            chipMenu->addChild(b);
+            b->setPosition({w * 0.5f + (i - 3.5f) * 66.f, h - 86.f});
+            menu->addChild(b);
         }
-        m_pages[0]->addChild(chipMenu);
 
-        // TAB 1: OBJECT LIMIT
-        m_limitTxt = CCLabelBMFont::create("", "bigFont.fnt");
-        m_limitTxt->setScale(0.54f);
-        m_limitTxt->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.66f});
-        m_pages[1]->addChild(m_limitTxt);
+        m_desc = CCLabelBMFont::create("", "chatFont.fnt");
+        m_desc->setScale(0.75f);
+        m_desc->setPosition({w * 0.5f, h - 110.f});
+        root->addChild(m_desc, 4);
 
-        auto* limMenu = CCMenu::create();
-        limMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.52f});
-        const int steps[4] = {-500, -100, 100, 500};
-        const char* sLbl[4] = {"-500", "-100", "+100", "+500"};
-        for (int i = 0; i < 4; ++i) {
-            auto* l = CCLabelBMFont::create(sLbl[i], "bigFont.fnt");
-            l->setScale(0.45f);
-            auto* b = makeBtn(l, [this](int d) {
-                m_cfg->objectLimit = std::clamp(m_cfg->objectLimit + d, 100, 20000);
-                refresh();
-            }, steps[i]);
-            b->setPosition({(i - 1.5f) * 90.f, 0.f});
-            limMenu->addChild(b);
-        }
-        m_pages[1]->addChild(limMenu);
+        m_meta = CCLabelBMFont::create("", "chatFont.fnt");
+        m_meta->setScale(0.64f);
+        m_meta->setOpacity(210);
+        m_meta->setPosition({w * 0.5f, h - 128.f});
+        root->addChild(m_meta, 4);
 
-        // TAB 2: COLOR
-        auto* colMenu = CCMenu::create();
-        colMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.58f});
-        const auto& pals = VoxData::palettes();
-        for (size_t i = 0; i < pals.size(); ++i) {
-            auto* l = CCLabelBMFont::create(pals[i].name, "chatFont.fnt");
-            l->setScale(0.82f);
-            auto* b = makeBtn(l, [this](int idx) {
-                const auto& ps = VoxData::palettes();
-                m_cfg->paletteIdx = idx % static_cast<int>(ps.size());
-                const auto& p = ps[m_cfg->paletteIdx];
-                m_cfg->c1 = p.c1; m_cfg->c2 = p.c2; m_cfg->c3 = p.c3; m_cfg->c4 = p.c4;
-                refresh();
-            }, static_cast<int>(i));
-            int col = static_cast<int>(i) % 4;
-            int row = static_cast<int>(i) / 4;
-            b->setPosition({(col - 1.5f) * 116.f, (0.5f - row) * 34.f});
-            colMenu->addChild(b);
-        }
-        m_pages[2]->addChild(colMenu);
+        // Preview box
+        auto* pBg = CCScale9Sprite::create("square02_001.png");
+        pBg->setColor({10, 12, 20});
+        pBg->setOpacity(235);
+        pBg->setContentSize({w - 52.f, 120.f});
+        pBg->setPosition({w * 0.5f, 124.f});
+        root->addChild(pBg, 2);
 
-        // TAB 3: SETTINGS
-        m_settingsTxt = CCLabelBMFont::create("", "chatFont.fnt");
-        m_settingsTxt->setScale(0.82f);
-        m_settingsTxt->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.68f});
-        m_pages[3]->addChild(m_settingsTxt);
-
-        auto* setMenu = CCMenu::create();
-        setMenu->setPosition({m_boxSize.width * 0.5f, m_boxSize.height * 0.53f});
-        auto addSet = [&](const char* txt, float x, float y, std::function<void()> fn) {
-            auto* l = CCLabelBMFont::create(txt, "chatFont.fnt");
-            l->setScale(0.80f);
-            auto* b = makeBtn(l, [this, fn](int) { fn(); refresh(); });
-            b->setPosition({x, y});
-            setMenu->addChild(b);
-        };
-        addSet("[BLEND: ON/OFF]", -145.f,  16.f, [this]{ m_cfg->continuousBlend = !m_cfg->continuousBlend; });
-        addSet("[GLOW +0.25]",       0.f,  16.f, [this]{ m_cfg->glowBoost = (m_cfg->glowBoost >= 2.75f) ? 1.0f : m_cfg->glowBoost + 0.25f; });
-        addSet("[FISH ON/OFF]",    145.f,  16.f, [this]{ m_cfg->enableFish = !m_cfg->enableFish; });
-        addSet("[MULTI-TONE]",    -145.f, -18.f, [this]{ m_cfg->multiTone = !m_cfg->multiTone; });
-        addSet("[HIDE BASE]",         0.f, -18.f, [this]{ m_cfg->hideBase = !m_cfg->hideBase; });
-        addSet("[B.HOLE ON/OFF]",  145.f, -18.f, [this]{ m_cfg->enableBlackhole = !m_cfg->enableBlackhole; });
-        m_pages[3]->addChild(setMenu);
-
-        // Preview
         m_preview = CCDrawNode::create();
-        m_preview->setPosition({m_boxSize.width * 0.08f, m_boxSize.height * 0.16f});
+        m_preview->setPosition({26.f, 64.f});
         root->addChild(m_preview, 4);
 
-        m_badge = CCLabelBMFont::create("", "chatFont.fnt");
-        m_badge->setScale(0.68f);
-        m_badge->setPosition({m_boxSize.width * 0.34f, m_boxSize.height * 0.09f});
-        root->addChild(m_badge, 5);
-
-        auto* runMenu = CCMenu::create();
-        runMenu->setPosition({m_boxSize.width * 0.83f, m_boxSize.height * 0.21f});
-        auto* runLbl = CCLabelBMFont::create("DECORATE!", "bigFont.fnt");
-        runLbl->setScale(0.62f);
-        auto* runBtn = makeBtn(runLbl, [this](int) {
+        // Bottom controls
+        auto addBottom = [&](const char* txt, float x, float bw, const char* bg, std::function<void()> fn) {
+            auto* b = mkBtn(makeGDButtonSprite(txt, bw, 28.f, bg, 0.44f), [this, fn](int) { fn(); });
+            b->setPosition({x, 36.f});
+            menu->addChild(b);
+        };
+        addBottom(VoxLoc::settingsBtn(m_cfg->lang), 82.f, 98.f, "GJ_button_04.png", [this]{
+            if (auto* s = StudioSettingsPopup::create(*m_cfg, [this]{ refresh(); })) addChild(s, 30);
+        });
+        addBottom(m_cfg->bgOn ? "BG: ON" : "BG: OFF", 182.f, 80.f, m_cfg->bgOn ? "GJ_button_01.png" : "GJ_button_04.png", [this]{
+            m_cfg->bgOn = !m_cfg->bgOn;
+            rebuild();
+        });
+        addBottom("BG STYLE", 274.f, 84.f, "GJ_button_04.png", [this]{
+            m_cfg->bgStyle = (m_cfg->bgStyle + 1) % 2;
+            refresh();
+        });
+        addBottom(VoxLoc::clearBtn(m_cfg->lang), 372.f, 96.f, "GJ_button_06.png", [this]{
+            if (m_editor) m_editor->deleteSelectedObjects(nullptr);
+        });
+        addBottom(VoxLoc::decorateBtn(m_cfg->lang), 482.f, 106.f, "GJ_button_01.png", [this]{
             if (m_editor && m_cfg) VoxEngine::apply(m_editor, *m_cfg);
             removeFromParentAndCleanup(true);
         });
-        runMenu->addChild(runBtn);
-        root->addChild(runMenu, 7);
 
+        root->addChild(menu, 6);
         refresh();
     }
 
     void refresh() {
-        if (!m_cfg) return;
-        auto& cfg = *m_cfg;
-        const auto& pal = VoxData::palettes()[cfg.paletteIdx % VoxData::palettes().size()];
-        const auto& th = VoxData::themes30()[cfg.theme30Index % VoxData::themes30().size()];
-
-        if (m_panel) {
-            m_panel->clear();
-            drawBox(m_panel, {0.f, 0.f}, {m_boxSize.width, m_boxSize.height},
-                    {pal.bgTint.r / 255.f, pal.bgTint.g / 255.f, pal.bgTint.b / 255.f, 0.97f},
-                    2.2f, {cfg.c1.r / 255.f, cfg.c1.g / 255.f, cfg.c1.b / 255.f, 0.95f});
-            drawBox(m_panel, {m_boxSize.width * 0.06f, m_boxSize.height * 0.12f}, {m_boxSize.width * 0.64f, m_boxSize.height * 0.31f},
-                    {0.03f, 0.02f, 0.06f, 0.92f}, 1.4f, {cfg.c3.r / 255.f, cfg.c3.g / 255.f, cfg.c3.b / 255.f, 0.75f});
-        }
-
-        for (size_t i = 0; i < m_pages.size(); ++i) m_pages[i]->setVisible(static_cast<int>(i) == static_cast<int>(cfg.activeTab));
-        for (size_t i = 0; i < m_tabs.size(); ++i) {
-            bool active = (static_cast<int>(i) == static_cast<int>(cfg.activeTab));
-            m_tabs[i]->setColor(active ? cfg.c1 : ccColor3B{150, 150, 185});
-            m_tabs[i]->setScale(active ? 1.08f : 0.94f);
-        }
-        for (size_t i = 0; i < m_styleBtns.size(); ++i) {
-            m_styleBtns[i]->setColor(static_cast<int>(i) == static_cast<int>(cfg.style) ? cfg.c3 : ccColor3B{190, 190, 215});
-        }
-        for (size_t i = 0; i < m_theme30Btns.size(); ++i) {
-            m_theme30Btns[i]->setColor(static_cast<int>(i) == cfg.theme30Index ? VoxData::themes30()[i].accent : ccColor3B{175, 175, 200});
-        }
-
-        if (m_limitTxt) m_limitTxt->setString(fmt::format("OBJECT LIMIT: {}", cfg.objectLimit).c_str());
-        if (m_settingsTxt) {
-            m_settingsTxt->setString(fmt::format(
-                "Glow {:.2f}x | Blend {} | Fish {} | B.Hole {}",
-                cfg.glowBoost, cfg.continuousBlend ? "ON" : "OFF",
-                cfg.enableFish ? "ON" : "OFF", cfg.enableBlackhole ? "ON" : "OFF"
-            ).c_str());
-        }
-        if (m_badge) {
-            m_badge->setString(fmt::format(
-                "{}.{} | {} | Fish:{} | BH:{}",
-                th.id, th.name, VoxData::styleName(cfg.style),
-                cfg.enableFish ? "ON" : "OFF", cfg.enableBlackhole ? "ON" : "OFF"
+        const auto& th = VoxData::themes30()[m_cfg->themeIdx % VoxData::themes30().size()];
+        if (m_desc) m_desc->setString(fmt::format("{}: {}", th.name, VoxData::themeDesc(th, m_cfg->lang)).c_str());
+        if (m_meta) {
+            m_meta->setString(fmt::format(
+                "Style: {} | Limit: {} | Layer: {} | Fish: {} | B.Hole: {}",
+                VoxLoc::styleShort(m_cfg->style), m_cfg->objectLimit, m_cfg->layer,
+                m_cfg->enableFish ? "ON" : "OFF", m_cfg->enableBlackhole ? "ON" : "OFF"
             ).c_str());
         }
 
-        if (m_preview) {
-            m_preview->clear();
-            const int n = 9;
-            const float cellW = cfg.continuousBlend ? 29.f : 23.f;
-            const float gap = cfg.continuousBlend ? 0.f : 6.f;
-            const float h = 24.f;
+        if (!m_preview) return;
+        m_preview->clear();
+        float pw = 508.f, ph = 120.f;
 
-            float gAlpha = std::clamp(0.16f * cfg.glowBoost, 0.1f, 0.5f);
-            drawBox(m_preview, {-6.f, -6.f}, {n * (cellW + gap) + 6.f, h + 6.f},
-                    {cfg.c2.r / 255.f, cfg.c2.g / 255.f, cfg.c2.b / 255.f, gAlpha}, 0.f, {0, 0, 0, 0});
+        auto* sel = m_editor ? m_editor->getSelectedObjects() : nullptr;
+        if (!sel || sel->count() == 0) {
+            auto* hint = CCLabelBMFont::create(VoxLoc::previewEmpty(m_cfg->lang), "chatFont.fnt");
+            hint->setScale(0.75f);
+            hint->setPosition({pw * 0.5f, ph * 0.5f});
+            hint->setTag(999);
+            m_preview->removeChildByTag(999);
+            m_preview->addChild(hint);
+            return;
+        }
+        m_preview->removeChildByTag(999);
 
-            for (int i = 0; i < n; ++i) {
-                float x = i * (cellW + gap);
-                ccColor3B col = VoxData::sampleTone(cfg, static_cast<float>(i) / n, i);
-                ccColor4F fill{col.r / 255.f, col.g / 255.f, col.b / 255.f, cfg.hideBase ? 0.14f : 0.42f};
-                ccColor4F edge{col.r / 255.f, col.g / 255.f, col.b / 255.f, 0.98f};
-                drawBox(m_preview, {x, 0.f}, {x + cellW, h}, fill, 2.2f, edge);
-                m_preview->drawSegment({x + 3.f, h * 0.35f}, {x + cellW - 3.f, h * 0.78f}, 1.5f,
-                                       {th.accent.r / 255.f, th.accent.g / 255.f, th.accent.b / 255.f, 0.92f});
-            }
-            if (cfg.enableBlackhole && cfg.style == DecoStyle::Blackhole) {
-                m_preview->drawCircle({n * (cellW + gap) * 0.5f, h + 13.f}, 10.f, {0.04f, 0.02f, 0.08f, 1.f}, 2.f, {1.f, 0.35f, 0.7f, 1.f}, 24);
-            }
-            if (cfg.enableFish && (cfg.style == DecoStyle::Fish || cfg.style == DecoStyle::Reef)) {
-                for (int i = 0; i < 3; ++i) {
-                    m_preview->drawDot({35.f + i * 55.f, h + 12.f + (i % 2 ? 3.f : -2.f)}, 4.f, {0.2f, 0.95f, 1.f, 0.95f});
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+        for (auto* o : CCArrayExt<GameObject*>(sel)) {
+            if (!o) continue;
+            auto p = o->getPosition();
+            minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+            minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+        }
+        float spanX = std::max(60.f, maxX - minX + 60.f);
+        float spanY = std::max(60.f, maxY - minY + 60.f);
+        float scale = std::min((pw - 40.f) / spanX, (ph - 26.f) / spanY);
+        float ox = (pw - spanX * scale) * 0.5f + 30.f * scale;
+        float oy = (ph - spanY * scale) * 0.5f + 30.f * scale;
+
+        ccColor4F edge{th.accent.r / 255.f, th.accent.g / 255.f, th.accent.b / 255.f, 0.98f};
+        ccColor4F fill{th.primary.r / 255.f, th.primary.g / 255.f, th.primary.b / 255.f, 0.30f};
+        float half = 15.f * scale;
+        for (auto* o : CCArrayExt<GameObject*>(sel)) {
+            if (!o) continue;
+            auto p = o->getPosition();
+            float cx = (p.x - minX) * scale + ox;
+            float cy = (p.y - minY) * scale + oy;
+            CCPoint pts[4] = {{cx - half, cy - half}, {cx + half, cy - half}, {cx + half, cy + half}, {cx - half, cy + half}};
+            m_preview->drawPolygon(pts, 4, fill, 1.4f, edge);
+        }
+    }
+};
+
+// Tombol V mengambang independen (Android64) + simpan posisi
+class FloatingVoxButton : public CCLayer {
+    EditorUI* m_editor = nullptr;
+    CCNode* m_btn = nullptr;
+    CCPoint m_touchStart;
+    CCPoint m_btnStart;
+    bool m_dragging = false;
+    bool m_touchInside = false;
+
+public:
+    static FloatingVoxButton* create(EditorUI* ed) {
+        auto* r = new FloatingVoxButton();
+        if (r && r->init()) {
+            r->m_editor = ed;
+            r->setup();
+            return r;
+        }
+        delete r;
+        return nullptr;
+    }
+
+    void setup() {
+        setTouchEnabled(true);
+        auto win = CCDirector::sharedDirector()->getWinSize();
+
+        auto* spr = CCSprite::createWithSpriteFrameName("GJ_circleButton_001.png");
+        if (!spr) spr = CCSprite::create();
+        auto* v = CCLabelBMFont::create("V", "bigFont.fnt");
+        v->setColor({255, 88, 200});
+        v->setScale(0.95f);
+        if (spr->getContentSize().width > 1.f) {
+            v->setPosition(spr->getContentSize() * 0.5f);
+            spr->addChild(v);
+            m_btn = spr;
+        } else {
+            m_btn = v;
+        }
+
+        float savedX = Mod::get()->getSavedValue<float>("vox_btn_x", win.width - 115.f);
+        float savedY = Mod::get()->getSavedValue<float>("vox_btn_y", win.height - 64.f);
+        m_btn->setPosition({
+            std::clamp(savedX, 28.f, win.width - 28.f),
+            std::clamp(savedY, 28.f, win.height - 28.f)
+        });
+        addChild(m_btn, 1);
+    }
+
+    void registerWithTouchDispatcher() override {
+        CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -500, true);
+    }
+
+    void onExit() override {
+        CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
+        CCLayer::onExit();
+    }
+
+    bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
+        if (!m_btn || !isVisible()) return false;
+        CCPoint p = touch->getLocation();
+        CCPoint bp = m_btn->getPosition();
+        float dx = p.x - bp.x;
+        float dy = p.y - bp.y;
+        if ((dx * dx + dy * dy) <= (34.f * 34.f)) {
+            m_touchInside = true;
+            m_dragging = false;
+            m_touchStart = p;
+            m_btnStart = bp;
+            return true;
+        }
+        return false;
+    }
+
+    void ccTouchMoved(CCTouch* touch, CCEvent*) override {
+        if (!m_touchInside || !m_btn) return;
+        CCPoint p = touch->getLocation();
+        float dx = p.x - m_touchStart.x;
+        float dy = p.y - m_touchStart.y;
+        if ((dx * dx + dy * dy) > (8.f * 8.f)) m_dragging = true;
+        if (m_dragging) {
+            auto win = CCDirector::sharedDirector()->getWinSize();
+            float nx = std::clamp(m_btnStart.x + dx, 28.f, win.width - 28.f);
+            float ny = std::clamp(m_btnStart.y + dy, 28.f, win.height - 28.f);
+            m_btn->setPosition({nx, ny});
+        }
+    }
+
+    void ccTouchEnded(CCTouch*, CCEvent*) override {
+        if (m_touchInside && m_btn) {
+            if (m_dragging) {
+                auto pos = m_btn->getPosition();
+                Mod::get()->setSavedValue<float>("vox_btn_x", pos.x);
+                Mod::get()->setSavedValue<float>("vox_btn_y", pos.y);
+            } else if (m_editor) {
+                static VoxConfig cfg;
+                if (auto* pop = VoxStudioPopup::create(m_editor, cfg)) {
+                    m_editor->addChild(pop, 500);
                 }
             }
         }
+        m_touchInside = false;
+        m_dragging = false;
     }
 };
 
 class $modify(VoxEditorUI, EditorUI) {
     bool init(LevelEditorLayer* lel) {
         if (!EditorUI::init(lel)) return false;
-        auto* lbl = CCLabelBMFont::create("V", "bigFont.fnt");
-        lbl->setColor({255, 95, 210});
-        auto* btn = CCMenuItemSpriteExtra::create(lbl, this, menu_selector(VoxEditorUI::onVox));
-        btn->setScale(0.95f);
-        auto* menu = CCMenu::createWithItem(btn);
-        menu->setPosition({getContentSize().width - 34.f, getContentSize().height - 96.f});
-        addChild(menu, 120);
-        return true;
-    }
-
-    void onVox(CCObject*) {
-        static VoxConfig cfg;
-        if (auto* overlay = VoxOverlayUI::create(this, cfg)) {
-            addChild(overlay, 500);
+        if (auto* floater = FloatingVoxButton::create(this)) {
+            addChild(floater, 450);
         }
+        return true;
     }
 };
